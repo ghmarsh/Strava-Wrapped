@@ -1,0 +1,793 @@
+<!doctype html>
+<!-- Copyright 2026 Grant. Strava Wrapped. -->
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Strava Wrapped</title>
+<link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" crossorigin="">
+<style>
+:root {
+  color-scheme: dark;
+  --page: #0b0b0b; --surface: #191919; --surface-2: #222222; --surface-3: #2c2c2c;
+  --text: #efefef; --text-2: #9c9c9c; --grid: #303030; --axis: #474747;
+  --border: rgba(255,255,255,.10);
+  --run: #fc5200; --lift: #9887ef; --snow: #338ced; --other: #00a888;
+  --s1: #338ced; --s2: #fc5200; --s3: #00a888; --s4: #d28e05; --s5: #e24d8b; --s6: #0aac23; --s7: #9887ef;
+  --h0: #262626; --h1: #6b2a0c; --h2: #a83d0b; --h3: #e8580f; --h4: #ffa36b;
+  --accent: linear-gradient(100deg, #fc5200 0%, #ff8a3d 45%, #e24d8b 100%);
+  --radius: 14px;
+  font-family: system-ui, -apple-system, "Segoe UI", sans-serif;
+}
+* { box-sizing: border-box; }
+html, body { margin: 0; background: var(--page); color: var(--text); }
+body { line-height: 1.4; }
+button { font: inherit; color: inherit; }
+a { color: var(--run); }
+.wrap { max-width: 1200px; margin: 0 auto; padding: 0 20px; }
+
+/* ---------- top bar ---------- */
+.topbar { position: sticky; top: 0; z-index: 1000; background: rgba(11,11,11,.92); backdrop-filter: blur(8px); border-bottom: 1px solid var(--border); }
+.topbar .wrap { display: flex; flex-wrap: wrap; align-items: center; gap: 10px 16px; padding-top: 10px; padding-bottom: 10px; }
+.brand { font-weight: 800; letter-spacing: -.02em; font-size: 18px; background: var(--accent); -webkit-background-clip: text; background-clip: text; color: transparent; }
+.group { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; }
+.chip { border: 1px solid var(--border); background: var(--surface); border-radius: 999px; padding: 5px 12px; font-size: 13px; cursor: pointer; }
+.chip:hover { background: var(--surface-2); }
+.chip[aria-pressed="true"] { background: var(--text); color: #0b0b0b; border-color: var(--text); }
+.status { font-size: 12px; color: var(--text-2); margin-left: auto; }
+
+/* ---------- hero ---------- */
+.hero { position: relative; overflow: hidden; padding: 80px 0 48px; }
+.hero-map { position: absolute; inset: 0; opacity: .35; pointer-events: none; }
+.hero-map svg { width: 100%; height: 100%; }
+.hero::after { content: ""; position: absolute; inset: 0; background: radial-gradient(ellipse at center, rgba(11,11,11,.45) 0%, rgba(11,11,11,.95) 75%); pointer-events: none; }
+.hero .wrap { position: relative; z-index: 1; }
+.hero h1 { font-size: clamp(40px, 7vw, 88px); line-height: 1; letter-spacing: -.04em; margin: 0 0 12px; font-weight: 850; }
+.grad { background: var(--accent); -webkit-background-clip: text; background-clip: text; color: transparent; }
+.hero .sub { color: var(--text-2); font-size: 18px; margin: 0 0 32px; }
+.tiles { display: grid; grid-template-columns: repeat(auto-fill, minmax(170px, 1fr)); gap: 12px; }
+.tile { background: rgba(25,25,25,.85); border: 1px solid var(--border); border-radius: var(--radius); padding: 16px; }
+.tile .v { font-size: 34px; font-weight: 800; letter-spacing: -.03em; line-height: 1.05; }
+.tile .v small { font-size: .5em; font-weight: 700; color: var(--text-2); margin-left: 3px; letter-spacing: 0; }
+.tile .l { font-size: 13px; color: var(--text-2); margin-top: 4px; }
+.tile .dl { font-size: 12px; margin-top: 6px; color: var(--text-2); }
+.up { color: #3ccf6e; } .down { color: #ff7a6b; }
+
+/* ---------- sections ---------- */
+section.sec { padding: 56px 0 8px; }
+.sec-head { display: flex; align-items: baseline; gap: 14px; margin-bottom: 20px; }
+.sec-num { font-size: 13px; color: var(--text-2); font-variant-numeric: tabular-nums; }
+.sec h2 { font-size: clamp(28px, 4vw, 44px); letter-spacing: -.03em; margin: 0; font-weight: 800; }
+.sec h2 .dot { display: inline-block; width: .32em; height: .32em; border-radius: 50%; vertical-align: middle; margin-right: .3em; }
+.sec h3 { font-size: 18px; margin: 28px 0 12px; letter-spacing: -.01em; }
+.grid2 { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 460px), 1fr)); gap: 16px; }
+.card, .fig { background: var(--surface); border: 1px solid var(--border); border-radius: var(--radius); padding: 18px; margin: 0; min-width: 0; }
+.fig figcaption { display: flex; justify-content: space-between; align-items: baseline; margin-bottom: 10px; gap: 10px; }
+.fig-title { font-weight: 650; font-size: 15px; }
+.fig-note { font-size: 12px; color: var(--text-2); margin: -4px 0 10px; }
+.sr-only { position: absolute; width: 1px; height: 1px; padding: 0; margin: -1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; border: 0; }
+.empty-note { color: var(--text-2); font-size: 14px; }
+table.data { border-collapse: collapse; width: 100%; font-size: 13px; font-variant-numeric: tabular-nums; }
+table.data th, table.data td { padding: 6px 8px; border-bottom: 1px solid var(--grid); text-align: right; white-space: nowrap; }
+table.data th:first-child, table.data td:first-child, table.data .l { text-align: left; }
+table.data td.name { text-align: left; white-space: normal; min-width: 140px; }
+table.data th { color: var(--text-2); font-weight: 600; }
+table.data tr[data-act] { cursor: pointer; }
+table.data tr[data-act]:hover td { background: var(--surface-2); }
+.table-wrap { overflow-x: auto; }
+.muted { color: var(--text-2); }
+
+/* ---------- charts ---------- */
+svg.chart { width: 100%; height: auto; display: block; overflow: visible; }
+svg.chart text { font-size: 11px; fill: var(--text-2); font-family: inherit; }
+svg.chart text.val { fill: var(--text); font-weight: 600; }
+svg.chart .grid { stroke: var(--grid); stroke-width: 1; }
+svg.chart .axis { stroke: var(--axis); stroke-width: 1; }
+svg.chart .hit { fill: transparent; }
+svg.chart .hit:hover { fill: rgba(255,255,255,.04); }
+svg.chart .xhair { stroke: var(--text-2); stroke-width: 1; }
+.legend { display: flex; flex-wrap: wrap; gap: 4px 14px; font-size: 12px; color: var(--text-2); margin-bottom: 10px; }
+.legend span { display: inline-flex; align-items: center; gap: 6px; }
+.swatch { width: 12px; height: 12px; border-radius: 3px; display: inline-block; flex: none; }
+.hbars { display: flex; flex-direction: column; gap: 8px; }
+.hrow { display: grid; grid-template-columns: minmax(70px, 32%) 1fr; gap: 10px; align-items: center; }
+.hlabel { font-size: 13px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.htrack { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
+.hline { display: flex; align-items: center; gap: 6px; min-height: 14px; }
+.hline:hover .hbar { opacity: .8; }
+.hbar { height: 12px; border-radius: 0 4px 4px 0; flex: none; }
+.hval { font-size: 12px; color: var(--text-2); font-variant-numeric: tabular-nums; white-space: nowrap; }
+.heat-wrap { overflow-x: auto; }
+.heat-year { font-weight: 700; margin: 10px 0 4px; }
+.heat-key { display: flex; align-items: center; gap: 4px; font-size: 11px; color: var(--text-2); margin-top: 8px; }
+.heat-key i { width: 11px; height: 11px; border-radius: 2px; display: inline-block; }
+svg.heat text.dow { font-size: 9.5px; }
+#tooltip { position: fixed; z-index: 3000; pointer-events: none; background: #efefef; color: #191919; padding: 7px 10px; border-radius: 8px; font-size: 12px;
+  white-space: pre-line; max-width: 300px; box-shadow: 0 6px 24px rgba(0,0,0,.45); line-height: 1.4; }
+
+/* ---------- callouts ---------- */
+.callouts { display: grid; grid-template-columns: repeat(auto-fill, minmax(220px, 1fr)); gap: 12px; margin-bottom: 16px; }
+.callout { background: var(--surface); border: 1px solid var(--border); border-radius: var(--radius); padding: 14px 16px; min-width: 0; text-align: left; display: block; width: 100%; }
+button.callout { cursor: pointer; }
+button.callout:hover { background: var(--surface-2); }
+.callout .c-val { font-size: 22px; font-weight: 800; letter-spacing: -.02em; line-height: 1.15; }
+.callout .c-lbl { font-size: 11px; color: var(--text-2); text-transform: uppercase; letter-spacing: .06em; margin-bottom: 2px; }
+.callout .c-sub { font-size: 13px; color: var(--text-2); margin-top: 2px; }
+.race { border-left: 4px solid var(--run); }
+.race .c-val { font-size: 26px; }
+
+/* ---------- map ---------- */
+.map { height: 520px; border-radius: var(--radius); overflow: hidden; border: 1px solid var(--border); background: #111; }
+.map-chips { display: flex; flex-wrap: wrap; gap: 6px; margin-bottom: 10px; }
+.leaflet-container { background: #111; font: inherit; }
+.leaflet-tooltip { background: #efefef; color: #191919; border: 0; border-radius: 8px; font-size: 12px; }
+
+/* ---------- modal ---------- */
+dialog#modal { background: var(--surface); color: var(--text); border: 1px solid var(--border); border-radius: 18px; padding: 0; width: min(860px, 94vw); max-height: 90vh; }
+dialog#modal::backdrop { background: rgba(0,0,0,.7); }
+.m-body { padding: 24px; overflow: auto; max-height: 90vh; }
+.m-close { position: sticky; top: 0; float: right; background: var(--surface-3); border: 0; border-radius: 50%; width: 32px; height: 32px; cursor: pointer; font-size: 18px; z-index: 2; }
+.m-title { font-size: 30px; font-weight: 850; letter-spacing: -.03em; margin: 0 0 4px; line-height: 1.1; padding-right: 40px; }
+.m-meta { color: var(--text-2); font-size: 14px; margin-bottom: 14px; }
+.m-stats { display: grid; grid-template-columns: repeat(auto-fill, minmax(130px, 1fr)); gap: 10px; margin-bottom: 16px; }
+.score { background: var(--surface-3); border-radius: 8px; padding: 8px 10px; font-size: 12px; color: var(--text-2); }
+.score b { display: block; font-size: 18px; color: var(--text); }
+#m-map { height: 300px; margin-bottom: 16px; }
+.split-bar { display: inline-block; height: 8px; border-radius: 2px; background: var(--run); vertical-align: middle; }
+
+footer { color: var(--text-2); font-size: 12px; padding: 48px 0 40px; }
+
+@media (max-width: 600px) {
+  .topbar { position: static; }
+  .wrap { padding: 0 14px; }
+  .hero { padding: 40px 0 28px; }
+  .hero h1 { font-size: 34px; margin-bottom: 8px; }
+  .hero .sub { font-size: 15px; margin-bottom: 20px; }
+  .tiles { grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; }
+  .tile { padding: 10px; }
+  .tile .v { font-size: 22px; }
+  .tile .l { font-size: 11px; line-height: 1.3; }
+  .tile .dl { font-size: 10px; }
+  section.sec { padding: 36px 0 4px; }
+  .sec-head { margin-bottom: 14px; gap: 10px; }
+  .sec h2 { font-size: 26px; }
+  .sec h3 { font-size: 16px; margin: 22px 0 10px; }
+  .card, .fig { padding: 12px; }
+  .grid2 { grid-template-columns: 1fr; }
+  .callouts { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; }
+  .callout { padding: 10px 12px; }
+  .callout .c-val, .race .c-val { font-size: 16px; }
+  .callout .c-lbl { font-size: 10px; letter-spacing: .04em; }
+  .callout .c-sub { font-size: 12px; }
+  .map { height: 380px; }
+  .m-body { padding: 16px; }
+  .m-title { font-size: 22px; }
+  .m-stats { grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 6px; }
+  .score b { font-size: 15px; }
+  table.data { font-size: 12px; }
+  /* Charts shrink to about half size on phones; scale their text back up. Calendars scroll instead. */
+  svg.chart:not(.heat) text { font-size: 18px; }
+}
+</style>
+</head>
+<body>
+<div id="app"></div>
+<div id="tooltip" role="tooltip" hidden></div>
+<dialog id="modal"></dialog>
+<script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js" crossorigin=""></script>
+<script src="data/strava-data.js"></script>
+<script>
+(function () {
+'use strict';
+
+// ======================= helpers =======================
+const $ = (s, el = document) => el.querySelector(s);
+const esc = s => String(s == null ? '' : s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+const MI = 1609.344, FT = 3.28084, MPH = 2.23694;
+const addDays = (d, n) => new Date(d.getFullYear(), d.getMonth(), d.getDate() + n);
+const daysBetween = (a, b) => Math.round((Date.UTC(b.getFullYear(), b.getMonth(), b.getDate()) - Date.UTC(a.getFullYear(), a.getMonth(), a.getDate())) / 864e5);
+const dayKey = d => d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0');
+const parseDay = s => { const m = /^(\d{4})-(\d{2})-(\d{2})/.exec(s); return new Date(+m[1], m[2] - 1, +m[3]); };
+const dayOfYear = d => daysBetween(new Date(d.getFullYear(), 0, 1), d);
+const daysInYear = y => daysBetween(new Date(y, 0, 1), new Date(y + 1, 0, 1));
+const fmtN = n => Math.round(n).toLocaleString('en-US');
+const fmt1 = n => (Math.round(n * 10) / 10).toLocaleString('en-US', { minimumFractionDigits: 0, maximumFractionDigits: 1 });
+const fmtDate = d => d.toLocaleDateString('en-US', { month: 'short', day: 'numeric' });
+const fmtDateY = d => d.toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric' });
+const fmtTime = d => d.toLocaleTimeString('en-US', { hour: 'numeric', minute: '2-digit' });
+const fmtDur = s => { s = Math.round(s); const h = Math.floor(s / 3600), m = Math.floor(s % 3600 / 60), ss = s % 60; return (h ? h + ':' + String(m).padStart(2, '0') : m) + ':' + String(ss).padStart(2, '0'); };
+const fmtHM = s => { const h = Math.floor(s / 3600), m = Math.round(s % 3600 / 60); return h ? h + 'h ' + m + 'm' : m + 'm'; };
+const fmtPace = s => s && isFinite(s) ? fmtDur(s) : '–';   // seconds per mile
+const plural = (n, w, p) => fmtN(n) + ' ' + (Math.round(n) === 1 ? w : (p || w + 's'));
+const sum = (a, f) => a.reduce((t, x) => t + (f(x) || 0), 0);
+const avg = (a, f) => { const v = a.map(f).filter(x => x != null && isFinite(x)); return v.length ? v.reduce((t, x) => t + x, 0) / v.length : null; };
+const maxBy = (a, f) => a.reduce((b, x) => (f(x) != null && (b == null || f(x) > f(b))) ? x : b, null);
+const minBy = (a, f) => maxBy(a, x => f(x) == null ? null : -f(x));
+const MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
+const MONTHS_LONG = ['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December'];
+const DOW = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'];
+const DOW_LONG = ['Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday', 'Sunday'];
+const dowIdx = d => (d.getDay() + 6) % 7;
+const HOURS = Array.from({ length: 24 }, (_, h) => h % 3 ? '' : (h % 12 || 12) + (h < 12 ? 'a' : 'p'));
+const hourName = h => (h % 12 || 12) + (h < 12 ? ' AM' : ' PM');
+let uid = 0;
+const nextId = p => (p || 'u') + (++uid);
+
+// ======================= data =======================
+const D = window.STRAVA_DATA || { activities: [], places: {}, athlete: {} };
+const UPDATED = D.updated ? new Date(D.updated) : new Date();
+const kindOf = t => /Run$/.test(t) ? 'run' : /WeightTraining|Crossfit/.test(t) ? 'lift' : /Ski|Snowboard/.test(t) ? 'snow' : 'other';
+const KIND = { run: { label: 'Running', color: 'var(--run)' }, lift: { label: 'Lifting', color: 'var(--lift)' },
+               snow: { label: 'Snow days', color: 'var(--snow)' }, other: { label: 'Other', color: 'var(--other)' } };
+const SPORT = { Run: 'Run', TrailRun: 'Trail run', VirtualRun: 'Treadmill run', WeightTraining: 'Weight training', AlpineSki: 'Ski / snowboard',
+  Snowboard: 'Snowboard', Walk: 'Walk', Hike: 'Hike', Ride: 'Ride', StairStepper: 'Stair stepper', Elliptical: 'Elliptical', Workout: 'Workout', Swim: 'Swim', Yoga: 'Yoga' };
+const sportName = t => SPORT[t] || t.replace(/([a-z])([A-Z])/g, '$1 $2');
+const ACTS = (D.activities || []).map(a => {
+  const m = /^(\d+)-(\d+)-(\d+)T(\d+):(\d+)/.exec(a.d);
+  const date = new Date(+m[1], m[2] - 1, +m[3], +m[4], +m[5]);
+  const mi = a.dist / MI;
+  return Object.assign({}, a, { date, day: new Date(+m[1], m[2] - 1, +m[3]), year: +m[1], mi, kind: kindOf(a.t),
+    pace: mi > 0.1 ? a.mt / mi : null, place: a.pl ? (D.places || {})[a.pl] : null });
+}).sort((x, y) => x.date - y.date);
+const BY_ID = new Map(ACTS.map(a => [a.id, a]));
+const YEARS = [...new Set(ACTS.map(a => a.year))].sort();
+const FIRST = ACTS.length ? ACTS[0].day : new Date();
+// Newest year in Strava orange, older years in contrasting colors.
+const YEAR_COLORS = ['var(--run)', 'var(--s1)', 'var(--s7)', 'var(--s3)', 'var(--s4)', 'var(--s5)'];
+const yearColor = y => YEAR_COLORS[(YEARS[YEARS.length - 1] - y) % YEAR_COLORS.length];
+
+const LS_YEAR = 'strava-wrapped.year.v1';
+const state = { year: (() => { try { const v = JSON.parse(localStorage.getItem(LS_YEAR)); return v === 'all' || YEARS.includes(v) ? v : YEARS[YEARS.length - 1]; } catch (e) { return YEARS[YEARS.length - 1]; } })() };
+const inYear = (list, y) => y === 'all' ? list : list.filter(a => a.year === y);
+// Days covered by a year (the first year starts at the first activity; the current year ends at the last update).
+function spanDays(y) {
+  const start = y === 'all' ? FIRST : new Date(Math.max(new Date(y, 0, 1), FIRST));
+  const end = y === 'all' ? UPDATED : new Date(Math.min(new Date(y, 11, 31), UPDATED));
+  return Math.max(1, daysBetween(start, end) + 1);
+}
+const isPartial = y => y !== 'all' && (y === UPDATED.getFullYear() || new Date(y, 0, 1) < FIRST);
+const label = y => y === 'all' ? 'All time' : String(y);
+
+// ======================= chart primitives =======================
+function legend(series) {
+  if (series.length < 2) return '';
+  return '<div class="legend">' + series.map(s => '<span><i class="swatch" style="background:' + s.color + '"></i>' + esc(s.label) + '</span>').join('') + '</div>';
+}
+function figure(title, body, note) {
+  return '<figure class="fig"><figcaption><span class="fig-title">' + esc(title) + '</span></figcaption>' + (note ? '<p class="fig-note">' + note + '</p>' : '') + body + '</figure>';
+}
+function niceTicks(max) {
+  const raw = max / 4, mag = Math.pow(10, Math.floor(Math.log10(raw || 1)));
+  const step = [1, 2, 2.5, 5, 10].map(x => x * mag).find(x => x >= raw) || mag * 10;
+  const st = Math.max(step, 1), ticks = [];
+  for (let t = 0; t <= max + st * 0.001; t += st) ticks.push(t);
+  if (ticks[ticks.length - 1] < max) ticks.push(ticks[ticks.length - 1] + st);
+  return ticks;
+}
+function barPathV(x, y, w, h, r) {
+  if (h <= 0) return '';
+  r = Math.min(r, h, w / 2);
+  return 'M' + x + ',' + (y + h) + 'V' + (y + r) + 'Q' + x + ',' + y + ' ' + (x + r) + ',' + y + 'H' + (x + w - r) + 'Q' + (x + w) + ',' + y + ' ' + (x + w) + ',' + (y + r) + 'V' + (y + h) + 'Z';
+}
+// Vertical grouped columns. opts: fmt, tipFmt(v, i, series), tipCat(i), h
+function columns(cats, series, opts) {
+  opts = opts || {};
+  const fmt = opts.fmt || fmtN, W = 640, H = opts.h || 230, pl = 34, pr = 6, pt = 18, pb = 24, iw = W - pl - pr, ih = H - pt - pb;
+  const ticks = niceTicks(Math.max(1, ...series.flatMap(s => s.values)));
+  const max = ticks[ticks.length - 1], band = iw / cats.length, n = series.length, gap = n > 1 ? 2 : 0;
+  const bw = Math.max(2, Math.min(24, (band * 0.74 - gap * (n - 1)) / n)), gw = bw * n + gap * (n - 1);
+  let s = '<svg class="chart" viewBox="0 0 ' + W + ' ' + H + '" role="img">';
+  ticks.forEach(t => { const y = pt + ih - t / max * ih; s += '<line class="grid" x1="' + pl + '" x2="' + (W - pr) + '" y1="' + y + '" y2="' + y + '"/><text x="' + (pl - 6) + '" y="' + (y + 4) + '" text-anchor="end">' + fmt(t) + '</text>'; });
+  series.forEach((se, j) => {
+    const peak = se.values.indexOf(Math.max(...se.values));
+    cats.forEach((c, i) => {
+      const v = se.values[i] || 0, bh = v / max * ih, x = pl + band * i + (band - gw) / 2 + j * (bw + gap), y = pt + ih - bh;
+      const tip = (opts.tipCat ? opts.tipCat(i) : c) + (n > 1 ? ' · ' + se.label : '') + '\n' + (opts.tipFmt ? opts.tipFmt(v, i, se) : fmt(v));
+      s += '<rect class="hit" x="' + (pl + band * i + (n > 1 ? j * (bw + gap) + (band - gw) / 2 : 0)) + '" y="' + pt + '" width="' + (n > 1 ? bw + gap : band) + '" height="' + ih + '" data-tip="' + esc(tip) + '"/>';
+      s += '<path d="' + barPathV(x, y, bw, bh, Math.min(4, bw / 2)) + '" style="fill:' + se.color + ';pointer-events:none"/>';
+      if (i === peak && v > 0 && n <= 2 && cats.length <= 24) s += '<text class="val" x="' + (x + bw / 2) + '" y="' + (y - 5) + '" text-anchor="middle">' + fmt(v) + '</text>';
+    });
+  });
+  s += '<line class="axis" x1="' + pl + '" x2="' + (W - pr) + '" y1="' + (pt + ih) + '" y2="' + (pt + ih) + '"/>';
+  cats.forEach((c, i) => { if (c) s += '<text x="' + (pl + band * i + band / 2) + '" y="' + (H - 6) + '" text-anchor="' + (opts.labelStart ? 'start' : 'middle') + '">' + esc(c) + '</text>'; });
+  return legend(series) + s + '</svg>';
+}
+function hbars(cats, series, opts) {
+  opts = opts || {};
+  const fmt = opts.fmt || fmtN, max = Math.max(1e-9, ...series.flatMap(s => s.values));
+  return legend(series) + '<div class="hbars">' + cats.map((c, i) => '<div class="hrow"><div class="hlabel" title="' + esc(c) + '">' + esc(c) + '</div><div class="htrack">' +
+    series.map(s => {
+      const v = s.values[i] || 0, tip = c + (series.length > 1 ? ' · ' + s.label : '') + '\n' + (opts.tipFmt ? opts.tipFmt(v, i, s) : fmt(v));
+      return '<div class="hline" data-tip="' + esc(tip) + '"><div class="hbar" style="width:' + (v > 0 ? 'max(2px, calc((100% - 56px) * ' + (v / max).toFixed(4) + '))' : '0') + ';background:' + (s.colors ? s.colors[i] : s.color) + '"></div><span class="hval">' + fmt(v) + '</span></div>';
+    }).join('') + '</div></div>').join('') + '</div>';
+}
+// Running totals by day of year, one line per year, with a crosshair tooltip.
+const lineCharts = {};
+function cumChart(lines, fmt) {
+  const id = nextId('lc'), W = 640, H = 240, pl = 40, pr = 78, pt = 14, pb = 24, iw = W - pl - pr, ih = H - pt - pb;
+  const ticks = niceTicks(Math.max(1, ...lines.map(l => l.cum[l.cum.length - 1] || 0))), max = ticks[ticks.length - 1];
+  const X = d => pl + d / 365 * iw, Y = v => pt + ih - v / max * ih;
+  let s = '<svg class="chart" viewBox="0 0 ' + W + ' ' + H + '" role="img">';
+  ticks.forEach(t => { s += '<line class="grid" x1="' + pl + '" x2="' + (pl + iw) + '" y1="' + Y(t) + '" y2="' + Y(t) + '"/><text x="' + (pl - 6) + '" y="' + (Y(t) + 4) + '" text-anchor="end">' + fmtN(t) + '</text>'; });
+  MONTHS.forEach((m, i) => { s += '<text x="' + X(dayOfYear(new Date(2001, i, 1)) + 15) + '" y="' + (H - 6) + '" text-anchor="middle">' + m + '</text>'; });
+  s += '<line class="axis" x1="' + pl + '" x2="' + (pl + iw) + '" y1="' + (pt + ih) + '" y2="' + (pt + ih) + '"/>';
+  const labels = [];
+  lines.forEach(l => {
+    if (!l.cum.length) return;
+    s += '<path d="M' + l.cum.map((v, d) => X(d).toFixed(1) + ',' + Y(v).toFixed(1)).join('L') + '" fill="none" style="stroke:' + l.color + '" stroke-width="' + (l.bold ? 3 : 2) + '" stroke-linejoin="round"/>';
+    const d = l.cum.length - 1, v = l.cum[d];
+    s += '<circle cx="' + X(d) + '" cy="' + Y(v) + '" r="4" style="fill:' + l.color + ';stroke:var(--surface)" stroke-width="2"/>';
+    labels.push({ y: Y(v), x: X(d), text: fmt(v), color: l.color });
+  });
+  labels.sort((a, b) => a.y - b.y).forEach((lb, i, arr) => { if (i > 0 && lb.y - arr[i - 1].y < 18) lb.y = arr[i - 1].y + 18; });
+  labels.forEach(lb => { s += '<text class="val" x="' + (lb.x + 8) + '" y="' + (lb.y + 4) + '" style="fill:' + lb.color + '">' + esc(lb.text) + '</text>'; });
+  s += '<line class="xhair" id="' + id + '-x" x1="0" x2="0" y1="' + pt + '" y2="' + (pt + ih) + '" visibility="hidden"/>';
+  s += '<rect class="line-hit" data-chart="' + id + '" x="' + pl + '" y="' + pt + '" width="' + iw + '" height="' + ih + '" fill="transparent"/>';
+  lineCharts[id] = { lines, W, pl, iw, X, fmt };
+  return legend(lines) + s + '</svg>';
+}
+// Calendar: one column per week, Monday at the top. byDay: Map(dayKey -> activities)
+// Level 0 is an empty day; 1-4 blend the activity color from dark to bright.
+const heatFill = (l, color) => l ? 'color-mix(in srgb, ' + color + ' ' + [0, 30, 55, 80, 100][l] + '%, ' + (l === 4 ? '#fff' : '#262626') + ')' : 'var(--h0)';
+function heatmap(year, byDay, level, tipFn, color) {
+  const start = new Date(year, 0, 1), off = dowIdx(start), nd = daysInYear(year), c = 12, g = 2, step = c + g, W = 30 + 54 * step, H = 18 + 7 * step;
+  let s = '<svg class="chart heat" viewBox="0 0 ' + W + ' ' + H + '" style="min-width:640px" role="img">';
+  DOW.forEach((d, r) => { s += '<text class="dow" x="0" y="' + (18 + r * step + 10) + '">' + d + '</text>'; });
+  for (let m = 0; m < 12; m++) s += '<text x="' + (30 + Math.floor((dayOfYear(new Date(year, m, 1)) + off) / 7) * step) + '" y="10">' + MONTHS[m] + '</text>';
+  for (let d = 0; d < nd; d++) {
+    const date = addDays(start, d), idx = d + off, list = byDay.get(dayKey(date)) || [];
+    s += '<rect x="' + (30 + Math.floor(idx / 7) * step) + '" y="' + (18 + idx % 7 * step) + '" width="' + c + '" height="' + c + '" rx="2" style="fill:' + heatFill(level(list), color) + '" data-tip="' + esc(fmtDateY(date) + '\n' + tipFn(list)) + '"/>';
+  }
+  return s + '</svg>';
+}
+function calendars(years, acts, level, tipFn, keyText, color) {
+  color = color || 'var(--run)';
+  const byDay = new Map();
+  acts.forEach(a => { const k = dayKey(a.day); (byDay.get(k) || byDay.set(k, []).get(k)).push(a); });
+  return '<div class="card">' + years.slice().reverse().map(y => (years.length > 1 ? '<div class="heat-year">' + y + '</div>' : '') +
+    '<div class="heat-wrap">' + heatmap(y, byDay, level, tipFn, color) + '</div>').join('') +
+    '<div class="heat-key">' + keyText[0] + ' ' + [0, 1, 2, 3, 4].map(l => '<i style="background:' + heatFill(l, color) + '"></i>').join('') + ' ' + keyText[1] + '</div></div>';
+}
+
+// ======================= building blocks =======================
+let secNum = 0;
+function section(id, title, body, color) {
+  if (!body) return '';
+  secNum++;
+  return '<section class="sec" id="' + id + '"><div class="wrap"><div class="sec-head"><span class="sec-num">' + String(secNum).padStart(2, '0') + '</span><h2>' +
+    (color ? '<i class="dot" style="background:' + color + '"></i>' : '') + esc(title) + '</h2></div>' + body + '</div></section>';
+}
+function callout(lbl, val, sub, act, cls) {
+  const inner = '<div class="c-lbl">' + esc(lbl) + '</div><div class="c-val">' + val + '</div>' + (sub ? '<div class="c-sub">' + sub + '</div>' : '');
+  return act ? '<button class="callout ' + (cls || '') + '" data-act="' + esc(act.id) + '">' + inner + '</button>' : '<div class="callout ' + (cls || '') + '">' + inner + '</div>';
+}
+function tiles(list) {
+  return '<div class="tiles">' + list.map(t => '<div class="tile"><div class="v">' + t[0] + '</div><div class="l">' + esc(t[1]) + '</div>' + (t[2] ? '<div class="dl">' + t[2] + '</div>' : '') + '</div>').join('') + '</div>';
+}
+// "+12% vs 2025" for a year that has a previous year (scaled to the same number of days when the year is partial).
+function delta(cur, prevVal) {
+  if (state.year === 'all' || prevVal == null || !cur && !prevVal || !YEARS.includes(state.year - 1)) return '';
+  if (!prevVal) return '<span class="up">new vs ' + (state.year - 1) + '</span>';
+  const p = (cur - prevVal) / prevVal * 100;
+  return '<span class="' + (p >= 0 ? 'up' : 'down') + '">' + (p >= 0 ? '▲ +' : '▼ −') + fmtN(Math.abs(p)) + '%</span> vs ' + (state.year - 1);
+}
+function streaks(days) {
+  const list = [...new Set(days.map(dayKey))].sort().map(parseDay);
+  let best = { len: 0 }, cur = null, gap = { len: 0 };
+  list.forEach((d, i) => {
+    if (i && daysBetween(list[i - 1], d) === 1) { cur.len++; cur.end = d; } else cur = { len: 1, start: d, end: d };
+    if (cur.len > best.len) best = Object.assign({}, cur);
+    if (i) { const gl = daysBetween(list[i - 1], d) - 1; if (gl > gap.len) gap = { len: gl, start: addDays(list[i - 1], 1), end: addDays(d, -1) }; }
+  });
+  return { best, gap };
+}
+const weekStart = d => addDays(d, -dowIdx(d));
+function topGroup(acts, keyFn, valFn) {
+  const m = new Map();
+  acts.forEach(a => { const k = keyFn(a); m.set(k, (m.get(k) || 0) + valFn(a)); });
+  let best = null; m.forEach((v, k) => { if (!best || v > best[1]) best = [k, v]; });
+  return best;
+}
+const seriesYears = () => state.year === 'all' ? YEARS : [state.year - 1, state.year].filter(y => YEARS.includes(y));
+const actRow = (a, cols) => '<tr data-act="' + esc(a.id) + '">' + cols.map(c => '<td' + (c[1] ? ' class="' + c[1] + '"' : '') + '>' + c[0] + '</td>').join('') + '</tr>';
+const range = (a, b) => fmtDate(a) + (daysBetween(a, b) ? ' – ' + fmtDate(b) : '');
+const rangeY = (a, b) => fmtDateY(a) + (daysBetween(a, b) ? ' – ' + fmtDateY(b) : '');
+const when = a => (state.year === 'all' ? fmtDateY(a.date) : fmtDate(a.date));
+const yearStr = y => y === 'all' ? (YEARS[0] + '–' + YEARS[YEARS.length - 1]) : String(y);
+
+// ======================= hero =======================
+function heroSection() {
+  const y = state.year, A = inYear(ACTS, y), P = y === 'all' ? [] : inYear(ACTS, y - 1);
+  const R = A.filter(a => a.kind === 'run'), PR = P.filter(a => a.kind === 'run');
+  // Compare against the same stretch of last year when this year isn't over yet.
+  const cut = y !== 'all' && y === UPDATED.getFullYear() ? new Date(y - 1, UPDATED.getMonth(), UPDATED.getDate(), 23, 59) : null;
+  const PRc = cut ? PR.filter(a => a.date <= cut) : PR, Pc = cut ? P.filter(a => a.date <= cut) : P;
+  const days = new Set(A.map(a => dayKey(a.day))).size, pdays = new Set(Pc.map(a => dayKey(a.day))).size;
+  const has = P.length > 0;
+  const runMi = sum(R, a => a.mi), longest = maxBy(R, a => a.mi);
+  const t = [
+    [fmtN(runMi), 'miles run', has && delta(runMi, sum(PRc, a => a.mi))],
+    [fmtN(R.length), 'runs', has && delta(R.length, PRc.length)],
+    [fmtN(sum(R, a => a.mt) / 3600), 'hours running', has && delta(sum(R, a => a.mt), sum(PRc, a => a.mt))],
+    [fmtN(sum(R, a => a.el) * FT), 'feet climbed on runs', has && delta(sum(R, a => a.el), sum(PRc, a => a.el))],
+    [fmtPace(sum(R, a => a.mt) / runMi) + '<small>/mi</small>', 'average pace', ''],
+    [longest ? fmt1(longest.mi) + '<small>mi</small>' : '–', 'longest run', ''],
+    [fmtN(A.filter(a => a.kind === 'lift').length), 'lifting sessions', has && delta(A.filter(a => a.kind === 'lift').length, Pc.filter(a => a.kind === 'lift').length)],
+    [fmtN(A.length), 'activities', has && delta(A.length, Pc.length)],
+    [fmtN(sum(A, a => a.mt) / 3600), 'hours active', has && delta(sum(A, a => a.mt), sum(Pc, a => a.mt))],
+    [fmtN(days), 'active days', y !== 'all' ? fmtN(days / spanDays(y) * 100) + '% of days' : ''],
+  ];
+  // Background: faint outlines of this period's routes in the home area.
+  const home = topGroup(R.filter(a => a.place && a.poly), a => a.place, () => 1);
+  const routes = home ? R.filter(a => a.place === home[0] && a.poly).slice(-150).map(a => decodePoly(a.poly)) : [];
+  let bg = '';
+  if (routes.length) {
+    const pts = routes.flat(), la = pts.map(p => p[0]).sort((a, b) => a - b), ln = pts.map(p => p[1]).sort((a, b) => a - b);
+    const q = (arr, f) => arr[Math.floor(f * (arr.length - 1))];
+    const y0 = q(la, .03), y1 = q(la, .97), x0 = q(ln, .03), x1 = q(ln, .97), k = Math.cos(y0 * Math.PI / 180);
+    const w = (x1 - x0) * k || 1, h = (y1 - y0) || 1;
+    bg = '<div class="hero-map" aria-hidden="true"><svg viewBox="0 0 ' + (w * 1000).toFixed(0) + ' ' + (h * 1000).toFixed(0) + '" preserveAspectRatio="xMidYMid slice">' +
+      routes.map(r => '<polyline points="' + r.map(p => (((p[1] - x0) * k) * 1000).toFixed(1) + ',' + ((y1 - p[0]) * 1000).toFixed(1)).join(' ') + '" fill="none" stroke="#fc5200" stroke-width="' + (Math.max(w, h) * 2.2).toFixed(2) + '" stroke-opacity=".5" vector-effect="non-scaling-stroke" style="stroke-width:1.5px"/>').join('') + '</svg></div>';
+  }
+  const name = (D.athlete && D.athlete.firstname) || 'My';
+  const sub = y === 'all' ? 'Every run, lift and ride since ' + fmtDateY(FIRST) + '.' :
+    'Your year in running, lifting and everything else' + (isPartial(y) ? ', ' + (y === UPDATED.getFullYear() ? 'through ' + fmtDate(UPDATED) : 'from ' + fmtDate(FIRST)) : '') + '.' +
+    (cut && has ? ' Changes compare with the same dates in ' + (y - 1) + '.' : '');
+  return '<header class="hero">' + bg + '<div class="wrap"><h1>' + esc(name === 'My' ? name : name + '’s') + ' <span class="grad">' + yearStr(y) + '</span><br>Strava Wrapped</h1>' +
+    '<p class="sub">' + esc(sub) + '</p>' + tiles(t) + '</div></header>';
+}
+
+// ======================= running =======================
+function runSection() {
+  const y = state.year, R = inYear(ACTS, y).filter(a => a.kind === 'run');
+  if (!R.length) return section('running', 'Running', '<p class="empty-note">No runs in ' + label(y) + '.</p>', KIND.run.color);
+  const fast = minBy(R.filter(a => a.mi >= 3 && !a.man && !a.tr), a => a.pace);
+  const longest = maxBy(R, a => a.mi), hilly = maxBy(R, a => a.el), kudos = maxBy(R, a => a.k), prs = maxBy(R, a => a.pr);
+  const early = minBy(R, a => a.date.getHours() * 60 + a.date.getMinutes());
+  const wk = topGroup(R, a => dayKey(weekStart(a.day)), a => a.mi), mo = topGroup(R, a => a.year * 12 + a.date.getMonth(), a => a.mi);
+  const st = streaks(R.map(a => a.day)), dow = topGroup(R, a => dowIdx(a.day), () => 1);
+  const hr = avg(R, a => a.hr), group = R.filter(a => a.grp).length;
+  const cards = [
+    longest && callout('Longest run', fmt1(longest.mi) + ' mi', esc(longest.n) + ' · ' + when(longest), longest),
+    fast && callout('Fastest run (3+ mi)', fmtPace(fast.pace) + ' /mi', fmt1(fast.mi) + ' mi · ' + esc(fast.n) + ' · ' + when(fast), fast),
+    hilly && hilly.el && callout('Hilliest run', fmtN(hilly.el * FT) + ' ft', esc(hilly.n) + ' · ' + when(hilly), hilly),
+    wk && callout('Biggest week', fmt1(wk[1]) + ' mi', 'Week of ' + (y === 'all' ? fmtDateY : fmtDate)(parseDay(wk[0]))),
+    mo && callout('Biggest month', fmt1(mo[1]) + ' mi', MONTHS_LONG[mo[0] % 12] + (y === 'all' ? ' ' + Math.floor(mo[0] / 12) : '')),
+    st.best.len > 1 && callout('Longest running streak', plural(st.best.len, 'day'), (y === 'all' ? rangeY : range)(st.best.start, st.best.end)),
+    dow && callout('Favorite day to run', DOW_LONG[dow[0]], plural(dow[1], 'run')),
+    early && callout('Earliest start', fmtTime(early.date), esc(early.n) + ' · ' + when(early), early),
+    kudos && kudos.k && callout('Most kudos', plural(kudos.k, 'kudo'), esc(kudos.n) + ' · ' + when(kudos), kudos),
+    prs && prs.pr && callout('Most PRs in one run', plural(prs.pr, 'PR'), esc(prs.n) + ' · ' + when(prs), prs),
+    hr && callout('Average heart rate', fmtN(hr) + ' bpm', 'across ' + plural(R.filter(a => a.hr).length, 'run')),
+    group && callout('Runs with others', fmtN(group), fmtN(group / R.length * 100) + '% of your runs'),
+  ].filter(Boolean).join('');
+
+  const ys = seriesYears(), all = ACTS.filter(a => a.kind === 'run');
+  const month = ys.map(yy => ({ label: String(yy), color: yearColor(yy), values: MONTHS.map((_, m) => sum(all.filter(a => a.year === yy && a.date.getMonth() === m), a => a.mi)) }));
+  const monthTip = (v, i, s) => { const rr = all.filter(a => a.year === +s.label && a.date.getMonth() === i); return fmt1(v) + ' mi · ' + plural(rr.length, 'run') + (rr.length ? '\navg pace ' + fmtPace(sum(rr, a => a.mt) / sum(rr, a => a.mi)) + ' /mi' : ''); };
+  const cum = ys.map(yy => {
+    const per = new Array(daysInYear(yy)).fill(0);
+    all.filter(a => a.year === yy).forEach(a => { per[dayOfYear(a.day)] += a.mi; });
+    const last = yy === UPDATED.getFullYear() ? dayOfYear(UPDATED) : per.length - 1, c = [];
+    per.slice(0, last + 1).reduce((t, v, i) => (c[i] = t + v), 0);
+    return { label: String(yy), color: yearColor(yy), cum: c, year: yy, bold: yy === y };
+  });
+  let charts = figure('Miles per month', columns(MONTHS, month, { fmt: fmtN, tipFmt: monthTip, tipCat: i => MONTHS_LONG[i] })) +
+    figure('Running total', cumChart(cum, v => fmtN(v) + ' mi'));
+  if (y !== 'all') {
+    const start = new Date(y, 0, 1), first = weekStart(start), n = Math.ceil((daysBetween(first, new Date(y, 11, 31)) + 1) / 7);
+    const wkMi = new Array(n).fill(0), wkN = new Array(n).fill(0);
+    R.forEach(a => { const i = Math.floor(daysBetween(first, a.day) / 7); wkMi[i] += a.mi; wkN[i]++; });
+    const cats = wkMi.map((_, i) => { const d = addDays(first, i * 7), d2 = addDays(d, 7); return d2.getMonth() !== d.getMonth() || i === 0 ? MONTHS[d2.getMonth()].slice(0, 1) : ''; }).map((c, i) => i % 1 === 0 ? c : '');
+    charts += figure('Miles per week', columns(cats.map((c, i) => i && cats[i - 1] === c ? '' : c), [{ label: String(y), color: 'var(--run)', values: wkMi }],
+      { fmt: fmtN, tipCat: i => 'Week of ' + fmtDate(addDays(first, i * 7)), tipFmt: (v, i) => fmt1(v) + ' mi · ' + plural(wkN[i], 'run') }));
+  } else {
+    charts += figure('Miles per year', columns(YEARS.map(String), [{ label: 'Miles', color: 'var(--run)', values: YEARS.map(yy => sum(all.filter(a => a.year === yy), a => a.mi)) }],
+      { tipFmt: (v, i) => fmtN(v) + ' mi · ' + plural(all.filter(a => a.year === YEARS[i]).length, 'run') }));
+  }
+  const B = [[0, 3, 'Under 3 mi'], [3, 5, '3–5 mi'], [5, 8, '5–8 mi'], [8, 13.1, '8 mi – half'], [13.1, 20, 'Half – 20 mi'], [20, 99, '20 mi+']];
+  charts += figure('Run distances', hbars(B.map(b => b[2]), [{ label: 'Runs', color: 'var(--run)', values: B.map(b => R.filter(a => a.mi >= b[0] - 0.05 && a.mi < b[1] - 0.05).length) }],
+    { tipFmt: v => plural(v, 'run') }));
+  charts += figure('Time of day', columns(HOURS, [{ label: 'Runs', color: 'var(--run)', values: HOURS.map((_, h) => R.filter(a => a.date.getHours() === h).length) }],
+    { tipCat: i => hourName(i), tipFmt: v => plural(v, 'run'), h: 200 }), 'Start time of each run.');
+  charts += figure('Day of the week', columns(DOW, [{ label: 'Runs', color: 'var(--run)', values: DOW.map((_, d) => R.filter(a => dowIdx(a.day) === d).length) }],
+    { tipCat: i => DOW_LONG[i], tipFmt: (v, i) => plural(v, 'run') + ' · ' + fmtN(sum(R.filter(a => dowIdx(a.day) === i), a => a.mi)) + ' mi', h: 200 }));
+  const lvl = list => { const m = sum(list, a => a.mi); return !m ? 0 : m < 3 ? 1 : m < 6 ? 2 : m < 10 ? 3 : 4; };
+  const cal = calendars(y === 'all' ? YEARS : [y], R, lvl, list => list.length ? list.map(a => fmt1(a.mi) + ' mi · ' + a.n).join('\n') : 'Rest day', ['Rest', '10+ mi']);
+  const rows = R.slice().reverse().map(a => actRow(a, [[when(a), 'l'], [esc(a.n) + (a.race ? ' 🏅' : ''), 'name'], [fmt1(a.mi)], [fmtDur(a.mt)], [fmtPace(a.pace)], [fmtN((a.el || 0) * FT)], [a.hr ? fmtN(a.hr) : '–']])).join('');
+  const table = '<details class="card" style="margin-top:16px"><summary style="cursor:pointer;font-weight:700">All ' + plural(R.length, 'run') + '</summary><div class="table-wrap" style="margin-top:10px"><table class="data"><thead><tr><th>Date</th><th class="l">Name</th><th>Miles</th><th>Time</th><th>Pace</th><th>Elev ft</th><th>HR</th></tr></thead><tbody>' + rows + '</tbody></table></div></details>';
+  return section('running', 'Running', '<h3>Highlights</h3><div class="callouts">' + cards + '</div><div class="grid2">' + charts + '</div><h3>Every run</h3>' + cal + table, KIND.run.color);
+}
+
+// ======================= races & best efforts =======================
+function raceSection() {
+  const y = state.year, races = ACTS.filter(a => a.race), R = inYear(races, y);
+  if (!races.length) return '';
+  const card = a => callout(fmtDateY(a.date), esc(a.n), fmt1(a.mi) + ' mi · <b style="color:var(--text)">' + fmtDur(a.et) + '</b> · ' + fmtPace(a.et / a.mi) + ' /mi' + (a.place ? '<br>' + esc(a.place) : ''), a, 'race');
+  const body = (R.length ? '<div class="callouts">' + R.slice().reverse().map(card).join('') + '</div>' : '<p class="empty-note">No races in ' + y + '.</p>') +
+    (y !== 'all' && races.length > R.length ? '<details class="card" style="margin-top:8px"><summary style="cursor:pointer;font-weight:700">All ' + plural(races.length, 'race') + '</summary><div class="table-wrap" style="margin-top:10px"><table class="data"><thead><tr><th>Date</th><th class="l">Race</th><th>Miles</th><th>Time</th><th>Pace</th></tr></thead><tbody>' +
+      races.slice().reverse().map(a => actRow(a, [[fmtDateY(a.date), 'l'], [esc(a.n), 'name'], [fmt1(a.mi)], [fmtDur(a.et)], [fmtPace(a.et / a.mi)]])).join('') + '</tbody></table></div></details>' : '');
+  return section('races', 'Races', '<p class="fig-note" style="margin:0 0 12px">Activities marked as races on Strava. Times are elapsed time.</p>' + body, KIND.run.color);
+}
+const BEST_ORDER = ['400m', '1/2 mile', '1K', '1 mile', '2 mile', '5K', '10K', '15K', '10 mile', '20K', 'Half-Marathon', '30K', 'Marathon', '50K'];
+const BEST_MI = { '400m': 0.2485, '1/2 mile': 0.5, '1K': 0.6214, '1 mile': 1, '2 mile': 2, '5K': 3.1069, '10K': 6.2137, '15K': 9.3206, '10 mile': 10, '20K': 12.4274, 'Half-Marathon': 13.1094, '30K': 18.6411, 'Marathon': 26.2188, '50K': 31.0686 };
+function bestSection() {
+  const y = state.year, runs = ACTS.filter(a => a.kind === 'run');
+  const withBest = runs.filter(a => a.best);
+  if (!withBest.length) return '';
+  const best = (list, name) => { let b = null; list.forEach(a => (a.best || []).forEach(e => { if (e[0] === name && (!b || e[1] < b.t)) b = { t: e[1], a }; })); return b; };
+  const yearRuns = inYear(withBest, y);
+  const rows = BEST_ORDER.map(name => {
+    const yb = best(yearRuns, name), ab = best(withBest, name);
+    if (!ab) return '';
+    const cell = b => b ? '<b>' + fmtDur(b.t) + '</b> <span class="muted">' + fmtPace(b.t / BEST_MI[name]) + '/mi</span>' : '–';
+    return '<tr' + (yb ? ' data-act="' + esc(yb.a.id) + '"' : '') + '><td>' + esc(name.replace('-', ' ')) + '</td>' + (y !== 'all' ? '<td>' + cell(yb) + '</td><td class="muted">' + (yb ? fmtDate(yb.a.date) : '') + '</td>' : '') +
+      '<td>' + cell(ab) + (y !== 'all' && yb && ab.a === yb.a ? ' <span class="up">PR</span>' : '') + '</td><td class="muted">' + fmtDateY(ab.a.date) + '</td></tr>';
+  }).join('');
+  const missing = runs.length - withBest.length;
+  return section('best', 'Best efforts', '<div class="card table-wrap"><table class="data"><thead><tr><th>Distance</th>' + (y !== 'all' ? '<th>Best in ' + y + '</th><th></th>' : '') +
+    '<th>All-time best</th><th></th></tr></thead><tbody>' + rows + '</tbody></table>' +
+    '<p class="fig-note" style="margin:10px 0 0">Your fastest stretch of each distance within any run, as measured by Strava.' + (y !== 'all' ? ' Click a row to see the run.' : '') +
+    (missing ? ' ' + plural(missing, 'run') + ' still being downloaded are not included yet.' : '') + '</p></div>', KIND.run.color);
+}
+
+// ======================= map =======================
+function decodePoly(s) {
+  const pts = []; let i = 0, lat = 0, lng = 0;
+  while (i < s.length) {
+    let b, sh = 0, r = 0;
+    do { b = s.charCodeAt(i++) - 63; r |= (b & 31) << sh; sh += 5; } while (b >= 32);
+    lat += (r & 1) ? ~(r >> 1) : (r >> 1); sh = 0; r = 0;
+    do { b = s.charCodeAt(i++) - 63; r |= (b & 31) << sh; sh += 5; } while (b >= 32);
+    lng += (r & 1) ? ~(r >> 1) : (r >> 1);
+    pts.push([lat / 1e5, lng / 1e5]);
+  }
+  return pts;
+}
+let mapView = { kinds: new Set(['run']) };
+function mapActs() { return inYear(ACTS, state.year).filter(a => a.poly && mapView.kinds.has(a.kind)); }
+function placesOf(list) {
+  const m = new Map();
+  list.forEach(a => { if (!a.place) return; const p = m.get(a.place) || m.set(a.place, { name: a.place, n: 0, mi: 0 }).get(a.place); p.n++; p.mi += a.mi; });
+  return [...m.values()].sort((a, b) => b.n - a.n);
+}
+function mapSection() {
+  const all = inYear(ACTS, state.year).filter(a => a.poly);
+  if (!all.length) return '';
+  const kinds = ['run', 'snow', 'other'].filter(k => all.some(a => a.kind === k));
+  const P = placesOf(mapActs());
+  const runPlaces = placesOf(inYear(ACTS, state.year).filter(a => a.kind === 'run'));
+  const chips = '<div class="map-chips">' + kinds.map(k => '<button class="chip" data-mapkind="' + k + '" aria-pressed="' + mapView.kinds.has(k) + '"><i class="swatch" style="background:' + KIND[k].color + ';width:9px;height:9px;border-radius:50%;margin-right:6px"></i>' + esc(KIND[k].label === 'Other' ? 'Walks, hikes & rides' : KIND[k].label) + '</button>').join('') + '</div>' +
+    '<div class="map-chips">' + P.slice(0, 12).map(p => '<button class="chip" data-place="' + esc(p.name) + '">' + esc(p.name) + ' <span class="muted">' + p.n + '</span></button>').join('') + '</div>';
+  const byMi = runPlaces.slice().sort((a, b) => b.mi - a.mi).slice(0, 10);
+  const placeChart = runPlaces.length > 1 ? '<div class="grid2" style="margin-top:16px">' + figure('Where you ran', hbars(runPlaces.slice(0, 10).map(p => p.name), [{ label: 'Runs', color: 'var(--run)', values: runPlaces.slice(0, 10).map(p => p.n) }],
+    { tipFmt: (v, i) => plural(v, 'run') + ' · ' + fmtN(runPlaces[i].mi) + ' mi' }), plural(runPlaces.length, 'place') + ', grouped by city.') +
+    figure('Miles by place', hbars(byMi.map(p => p.name), [{ label: 'Miles', color: 'var(--run)', values: byMi.map(p => p.mi) }], { tipFmt: v => fmt1(v) + ' mi' })) + '</div>' : '';
+  return section('map', 'Map', chips + '<div id="route-map" class="map"></div><p class="fig-note" style="margin-top:8px">Brighter lines are routes you repeated. Click a route for details.</p>' + placeChart);
+}
+// Esri's dark gray basemap needs no API key.
+const baseTiles = () => L.tileLayer('https://server.arcgisonline.com/ArcGIS/rest/services/Canvas/World_Dark_Gray_Base/MapServer/tile/{z}/{y}/{x}', { attribution: 'Tiles &copy; Esri, HERE, Garmin, &copy; OpenStreetMap contributors', maxZoom: 16 });
+let routeMap = null;
+function initRouteMap(focus) {
+  const el = $('#route-map'); if (!el) return;
+  if (!window.L) { el.innerHTML = '<p class="empty-note" style="padding:20px">The map library didn’t load. Check your connection and reload.</p>'; return; }
+  if (routeMap) { routeMap.remove(); routeMap = null; }
+  routeMap = L.map(el, { preferCanvas: true, scrollWheelZoom: false, zoomControl: true });
+  baseTiles().addTo(routeMap);
+  const renderer = L.canvas({ padding: 0.5, tolerance: 6 });
+  const list = mapActs();
+  const colorOf = k => ({ run: '#fc5200', snow: '#338ced', other: '#00c49a' }[k]);
+  const lines = list.map(a => {
+    const pl = L.polyline(decodePoly(a.poly), { renderer, color: colorOf(a.kind), weight: 2, opacity: .45 }).addTo(routeMap);
+    pl.bindTooltip(a.n + '\n' + fmtDateY(a.date) + (a.mi ? ' · ' + fmt1(a.mi) + ' mi' : ''), { sticky: true });
+    pl.on('click', () => openActivity(a.id));
+    pl._act = a;
+    return pl;
+  });
+  const fit = name => {
+    const sel = lines.filter(l => !name || l._act.place === name);
+    if (!sel.length) { routeMap.setView([42.36, -71.06], 11); return; }
+    routeMap.fitBounds(L.featureGroup(sel).getBounds(), { padding: [20, 20], maxZoom: 15 });
+  };
+  const P = placesOf(list);
+  fit(focus || (P[0] && P[0].name));
+  mapView.fit = fit;
+}
+
+// ======================= lifting =======================
+const MUSCLES = [['Chest', /chest|push ?ups?|upper body/i], ['Back', /back|pull ?ups?|upper body/i], ['Shoulders', /shoulder/i],
+  ['Biceps', /\bbis\b|bicep|\barms\b/i], ['Triceps', /\btr+is\b|tricep|\barms\b/i], ['Legs', /\blegs?\b/i], ['Abs & core', /\babs\b|\bcore\b/i]];
+function liftSection() {
+  const y = state.year, L_ = inYear(ACTS, y).filter(a => a.kind === 'lift');
+  if (!L_.length) return '';
+  const hrs = sum(L_, a => a.mt) / 3600, weeks = spanDays(y) / 7;
+  const longest = maxBy(L_, a => a.mt), dow = topGroup(L_, a => dowIdx(a.day), () => 1), mo = topGroup(L_, a => a.year * 12 + a.date.getMonth(), () => 1);
+  const fav = topGroup(L_, a => a.n.trim().toLowerCase(), () => 1), favName = fav && L_.find(a => a.n.trim().toLowerCase() === fav[0]).n;
+  const wks = new Map(); L_.forEach(a => { const k = dayKey(weekStart(a.day)); wks.set(k, (wks.get(k) || 0) + 1); });
+  const st = streaks(L_.map(a => a.day)), hr = avg(L_, a => a.hr), cal = sum(L_, a => a.cal);
+  const cards = [
+    callout('Sessions', fmtN(L_.length), fmt1(L_.length / weeks) + ' per week'),
+    callout('Time lifting', fmtN(hrs) + ' hrs', 'avg ' + fmtN(hrs * 60 / L_.length) + ' min per session'),
+    fav && callout('Most common workout', esc(favName), plural(fav[1], 'session')),
+    dow && callout('Favorite day', DOW_LONG[dow[0]], plural(dow[1], 'session')),
+    mo && callout('Busiest month', MONTHS_LONG[mo[0] % 12] + (y === 'all' ? ' ' + Math.floor(mo[0] / 12) : ''), plural(mo[1], 'session')),
+    longest && callout('Longest session', fmtHM(longest.mt), esc(longest.n) + ' · ' + when(longest), longest),
+    st.best.len > 1 && callout('Longest streak', plural(st.best.len, 'day'), (y === 'all' ? rangeY : range)(st.best.start, st.best.end)),
+    callout('Weeks with 3+ sessions', fmtN([...wks.values()].filter(v => v >= 3).length), 'of ' + fmtN(Math.ceil(weeks)) + ' weeks'),
+    hr && callout('Average heart rate', fmtN(hr) + ' bpm', cal ? fmtN(cal) + ' calories burned' : ''),
+  ].filter(Boolean).join('');
+  const ys = seriesYears(), all = ACTS.filter(a => a.kind === 'lift');
+  const month = ys.map(yy => ({ label: String(yy), color: yearColor(yy), values: MONTHS.map((_, m) => all.filter(a => a.year === yy && a.date.getMonth() === m).length) }));
+  const mus = MUSCLES.map(m => L_.filter(a => m[1].test(a.n)).length), unl = L_.filter(a => !MUSCLES.some(m => m[1].test(a.n))).length;
+  const mOrder = MUSCLES.map((m, i) => i).sort((a, b) => mus[b] - mus[a]);
+  let charts = figure('Sessions per month', columns(MONTHS, month, { tipCat: i => MONTHS_LONG[i], tipFmt: v => plural(v, 'session') })) +
+    figure('Muscle groups', hbars(mOrder.map(i => MUSCLES[i][0]), [{ label: 'Sessions', color: 'var(--lift)', values: mOrder.map(i => mus[i]) }], { tipFmt: v => plural(v, 'session') }),
+      'From workout names, e.g. “Back and Bis” counts for back and biceps.' + (unl ? ' ' + plural(unl, 'session') + ' with generic names aren’t counted.' : '')) +
+    figure('Time of day', columns(HOURS, [{ label: 'Sessions', color: 'var(--lift)', values: HOURS.map((_, h) => L_.filter(a => a.date.getHours() === h).length) }], { tipCat: i => hourName(i), tipFmt: v => plural(v, 'session'), h: 200 })) +
+    figure('Day of the week', columns(DOW, [{ label: 'Sessions', color: 'var(--lift)', values: DOW.map((_, d) => L_.filter(a => dowIdx(a.day) === d).length) }], { tipCat: i => DOW_LONG[i], tipFmt: v => plural(v, 'session'), h: 200 }));
+  const calHtml = calendars(y === 'all' ? YEARS : [y], L_, list => list.length ? 4 : 0, list => list.length ? list.map(a => a.n + ' · ' + fmtHM(a.mt)).join('\n') : 'No lifting', ['Rest', 'Lifted'], 'var(--lift)');
+  return section('lifting', 'Lifting', '<div class="callouts">' + cards + '</div><div class="grid2">' + charts + '</div><h3>Every session</h3>' + calHtml, KIND.lift.color);
+}
+
+// ======================= snow & other =======================
+function snowSection() {
+  const y = state.year, S = inYear(ACTS, y).filter(a => a.kind === 'snow');
+  if (!S.length) return '';
+  const vert = a => a.eh != null ? (a.eh - a.elo) * FT : null;
+  const fast = maxBy(S, a => a.vx), big = maxBy(S, a => vert(a)), far = maxBy(S, a => a.mi);
+  const spots = new Set(S.map(a => a.place).filter(Boolean));
+  const cards = [
+    callout('Days on snow', fmtN(S.length), spots.size ? plural(spots.size, 'place') : ''),
+    callout('Time on the mountain', fmtN(sum(S, a => a.et) / 3600) + ' hrs', fmtN(sum(S, a => a.mt) / 3600) + ' hrs moving'),
+    callout('Distance', fmtN(sum(S, a => a.mi)) + ' mi', far ? 'most in a day: ' + fmt1(far.mi) + ' mi' : ''),
+    fast && fast.vx && callout('Top speed', fmt1(fast.vx * MPH) + ' mph', esc(fast.n) + ' · ' + when(fast), fast),
+    big && vert(big) && callout('Biggest vertical', fmtN(vert(big)) + ' ft', esc(big.n) + ' · top to bottom', big),
+  ].filter(Boolean).join('');
+  const rows = S.slice().reverse().map(a => actRow(a, [[when(a), 'l'], [esc(a.n), 'name'], [esc(a.place || ''), 'name'], [fmt1(a.mi)], [a.vx ? fmt1(a.vx * MPH) : '–'], [vert(a) ? fmtN(vert(a)) : '–']])).join('');
+  return section('snow', 'Snow days', '<div class="callouts">' + cards + '</div><div class="card table-wrap"><table class="data"><thead><tr><th>Date</th><th class="l">Name</th><th class="l">Where</th><th>Miles</th><th>Top mph</th><th>Vertical ft</th></tr></thead><tbody>' + rows + '</tbody></table></div>', KIND.snow.color);
+}
+function otherSection() {
+  const y = state.year, O = inYear(ACTS, y).filter(a => a.kind === 'other');
+  if (!O.length) return '';
+  const types = [...new Set(O.map(a => a.t))].sort((a, b) => O.filter(x => x.t === b).length - O.filter(x => x.t === a).length);
+  const chart = figure('By type', hbars(types.map(sportName), [{ label: 'Sessions', color: 'var(--other)', values: types.map(t => O.filter(a => a.t === t).length) }],
+    { tipFmt: (v, i) => plural(v, 'session') + ' · ' + fmtHM(sum(O.filter(a => a.t === types[i]), a => a.mt)) }));
+  const rows = O.slice().reverse().map(a => actRow(a, [[when(a), 'l'], [esc(sportName(a.t)), 'l'], [esc(a.n), 'name'], [a.mi > 0.05 ? fmt1(a.mi) : '–'], [fmtHM(a.mt)], [a.el ? fmtN(a.el * FT) : '–']])).join('');
+  return section('other', 'Everything else', '<div class="grid2">' + chart + '<div class="card table-wrap"><table class="data"><thead><tr><th>Date</th><th class="l">Type</th><th class="l">Name</th><th>Miles</th><th>Time</th><th>Elev ft</th></tr></thead><tbody>' + rows + '</tbody></table></div></div>', KIND.other.color);
+}
+
+// ======================= all activities =======================
+function allSection() {
+  const y = state.year, A = inYear(ACTS, y);
+  if (!A.length) return '';
+  const kinds = ['run', 'lift', 'snow', 'other'].filter(k => A.some(a => a.kind === k));
+  const hours = figure('Hours per month', columns(MONTHS, kinds.map(k => ({ label: KIND[k].label, color: KIND[k].color, values: MONTHS.map((_, m) => sum(A.filter(a => a.kind === k && a.date.getMonth() === m), a => a.mt) / 3600) })),
+    { fmt: fmtN, tipCat: i => MONTHS_LONG[i], tipFmt: v => fmt1(v) + ' hrs' }), y === 'all' ? 'All years combined.' : '');
+  const split = figure('Time by activity', hbars(kinds.map(k => KIND[k].label), [{ label: 'Hours', colors: kinds.map(k => KIND[k].color), values: kinds.map(k => sum(A.filter(a => a.kind === k), a => a.mt) / 3600) }],
+    { fmt: fmtN, tipFmt: (v, i) => fmt1(v) + ' hrs · ' + plural(A.filter(a => a.kind === kinds[i]).length, 'activity', 'activities') }));
+  const kud = sum(A, a => a.k), most = maxBy(A, a => a.k), effort = sum(A, a => a.ss), cal = sum(A, a => a.cal);
+  const devs = [...new Set(A.map(a => a.dev).filter(Boolean))].map(d => { const L_ = A.filter(a => a.dev === d); return { d, n: L_.length, first: L_[0].date, last: L_[L_.length - 1].date }; }).sort((a, b) => b.n - a.n);
+  const days = new Set(A.map(a => dayKey(a.day))), gap = streaks(A.map(a => a.day));
+  const cards = [
+    callout('Kudos received', fmtN(kud), fmt1(kud / A.length) + ' per activity'),
+    most && most.k && callout('Most kudos', plural(most.k, 'kudo'), esc(most.n) + ' · ' + when(most), most),
+    effort && callout('Relative effort', fmtN(effort), 'Strava’s heart-rate effort score, summed'),
+    cal && callout('Calories', fmtN(cal), 'from activities with calorie data'),
+    gap.best.len > 1 && callout('Longest active streak', plural(gap.best.len, 'day'), (y === 'all' ? rangeY : range)(gap.best.start, gap.best.end)),
+    gap.gap.len > 0 && callout('Longest break', plural(gap.gap.len, 'day'), (y === 'all' ? rangeY : range)(gap.gap.start, gap.gap.end)),
+    devs[0] && callout('Recorded with', esc(devs[0].d), devs.length > 1 ? devs.slice(1).map(d => esc(d.d) + ' (' + d.n + ')').join(', ') : plural(devs[0].n, 'activity', 'activities')),
+  ].filter(Boolean).join('');
+  const lvl = list => !list.length ? 0 : Math.min(4, 1 + Math.floor(sum(list, a => a.mt) / 2700));
+  const cal2 = calendars(y === 'all' ? YEARS : [y], A, lvl, list => list.length ? list.map(a => sportName(a.t) + ' · ' + a.n + ' · ' + fmtHM(a.mt)).join('\n') : 'Rest day', ['Rest', '2+ hrs']);
+  return section('everything', 'All activities', '<div class="callouts">' + cards + '</div><div class="grid2">' + hours + split + '</div><h3>Active days <span class="muted" style="font-weight:400;font-size:14px">' + fmtN(days.size) + ' of ' + fmtN(spanDays(y)) + '</span></h3>' + cal2);
+}
+
+// ======================= activity details =======================
+function openActivity(id) {
+  const a = BY_ID.get(String(id)); if (!a) return;
+  const st = [];
+  const add = (lbl, v) => v != null && v !== '' && st.push('<div class="score">' + esc(lbl) + '<b>' + v + '</b></div>');
+  if (a.mi > 0.05) add('Distance', fmt1(a.mi) + ' mi');
+  add('Moving time', fmtDur(a.mt));
+  if (a.et - a.mt > 60) add('Elapsed time', fmtDur(a.et));
+  if (a.kind === 'run' && a.pace) add('Pace', fmtPace(a.pace) + ' /mi');
+  else if (a.mi > 0.5) add('Avg speed', fmt1(a.mi / (a.mt / 3600)) + ' mph');
+  if (a.vx && a.kind !== 'run' && a.kind !== 'lift') add('Top speed', fmt1(a.vx * MPH) + ' mph');
+  if (a.el) add('Elevation gain', fmtN(a.el * FT) + ' ft');
+  if (a.hr) add('Avg heart rate', fmtN(a.hr) + ' bpm');
+  if (a.hrx) add('Max heart rate', fmtN(a.hrx) + ' bpm');
+  if (a.cad && a.kind === 'run') add('Cadence', fmtN(a.cad) + ' spm');
+  if (a.cal) add('Calories', fmtN(a.cal));
+  if (a.ss) add('Relative effort', fmtN(a.ss));
+  if (a.k) add('Kudos', fmtN(a.k));
+  if (a.pr) add('PRs', fmtN(a.pr));
+  let html = '<div class="m-body"><button class="m-close" aria-label="Close">×</button><h2 class="m-title">' + esc(a.n) + (a.race ? ' 🏅' : '') + '</h2>' +
+    '<div class="m-meta">' + esc(sportName(a.t)) + ' · ' + a.date.toLocaleDateString('en-US', { weekday: 'long', month: 'long', day: 'numeric', year: 'numeric' }) + ' at ' + fmtTime(a.date) +
+    (a.place ? ' · ' + esc(a.place) : '') + '</div><div class="m-stats">' + st.join('') + '</div>' + (a.poly ? '<div id="m-map" class="map"></div>' : '');
+  if (a.sp && a.sp.length > 1) {
+    const paces = a.sp.map(s => s[0] > 50 ? s[1] / (s[0] / MI) : null), lo = Math.min(...paces.filter(Boolean)), hi = Math.max(...paces.filter(Boolean));
+    html += '<h3 style="margin:8px 0">Splits</h3><div class="table-wrap"><table class="data"><thead><tr><th>Mile</th><th>Pace</th><th></th><th>Elev ft</th><th>HR</th></tr></thead><tbody>' +
+      a.sp.map((s, i) => '<tr><td>' + (s[0] < MI - 20 ? fmt1(i + s[0] / MI) : i + 1) + '</td><td>' + fmtPace(paces[i]) + '</td><td class="l" style="width:40%"><span class="split-bar" style="width:' +
+        (paces[i] ? 20 + 80 * (hi === lo ? 1 : (hi - paces[i]) / (hi - lo)) : 0).toFixed(0) + '%"></span></td><td>' + (s[2] != null ? (s[2] > 0 ? '+' : '') + fmtN(s[2] * FT) : '–') + '</td><td>' + (s[3] || '–') + '</td></tr>').join('') + '</tbody></table></div>';
+  }
+  if (a.best && a.best.length) {
+    html += '<h3 style="margin:16px 0 8px">Best efforts</h3><div class="table-wrap"><table class="data"><tbody>' +
+      a.best.slice().sort((p, q) => BEST_ORDER.indexOf(p[0]) - BEST_ORDER.indexOf(q[0])).map(b => '<tr><td>' + esc(b[0].replace('-', ' ')) + '</td><td>' + fmtDur(b[1]) + '</td><td>' + (b[2] === 1 ? '<span class="up">PR</span>' : b[2] ? b[2] === 2 ? '2nd best' : '3rd best' : '') + '</td></tr>').join('') + '</tbody></table></div>';
+  }
+  html += '<p style="margin:16px 0 0"><a href="https://www.strava.com/activities/' + esc(a.id) + '" target="_blank" rel="noopener">View on Strava</a></p></div>';
+  const m = $('#modal'); m.innerHTML = html; m.showModal(); m.querySelector('.m-body').scrollTop = 0;
+  if (a.poly && window.L) {
+    const mm = L.map('m-map', { scrollWheelZoom: false });
+    baseTiles().addTo(mm);
+    const line = L.polyline(decodePoly(a.poly), { color: '#fc5200', weight: 3 }).addTo(mm);
+    mm.fitBounds(line.getBounds(), { padding: [16, 16] });
+    m.addEventListener('close', () => mm.remove(), { once: true });
+  }
+}
+
+// ======================= page =======================
+function topbar() {
+  return '<div class="topbar"><div class="wrap"><span class="brand">Strava Wrapped</span><div class="group">' +
+    YEARS.map(y => '<button class="chip" data-year="' + y + '" aria-pressed="' + (state.year === y) + '">' + y + '</button>').join('') +
+    '<button class="chip" data-year="all" aria-pressed="' + (state.year === 'all') + '">All time</button></div>' +
+    '<span class="status">Updated ' + fmtDateY(UPDATED) + '</span></div></div>';
+}
+function render() {
+  secNum = 0; uid = 0; Object.keys(lineCharts).forEach(k => delete lineCharts[k]);
+  if (!ACTS.length) { $('#app').innerHTML = '<div class="wrap"><h1>Strava Wrapped</h1><p class="empty-note">No activity data yet. Run <code>node scripts/update.mjs</code>.</p></div>'; return; }
+  $('#app').innerHTML = topbar() + heroSection() + runSection() + raceSection() + bestSection() + mapSection() + liftSection() + snowSection() + otherSection() + allSection() +
+    '<footer><div class="wrap">Powered by Strava. Built from ' + esc((D.athlete && D.athlete.firstname) || 'my') + '’s public Strava activities; private and followers-only activities are left out.</div></footer>';
+  initRouteMap();
+}
+
+function bindEvents() {
+  const tip = $('#tooltip');
+  const place = (x, y) => {
+    const r = tip.getBoundingClientRect(); let L0 = x + 14, T = y + 14;
+    if (L0 + r.width > innerWidth - 8) L0 = x - r.width - 14;
+    if (T + r.height > innerHeight - 8) T = y - r.height - 14;
+    tip.style.left = Math.max(4, L0) + 'px'; tip.style.top = Math.max(4, T) + 'px';
+  };
+  const hideX = () => document.querySelectorAll('.xhair').forEach(x => x.setAttribute('visibility', 'hidden'));
+  document.addEventListener('mousemove', e => {
+    const tgt = e.target.closest ? e.target : null, lh = tgt && tgt.closest('.line-hit');
+    if (lh) {
+      const c = lineCharts[lh.getAttribute('data-chart')]; if (!c) return;
+      const rect = lh.ownerSVGElement.getBoundingClientRect();
+      const d = Math.max(0, Math.min(365, Math.round(((e.clientX - rect.left) / rect.width * c.W - c.pl) / c.iw * 365)));
+      const xl = document.getElementById(lh.getAttribute('data-chart') + '-x');
+      if (xl) { xl.setAttribute('x1', c.X(d)); xl.setAttribute('x2', c.X(d)); xl.setAttribute('visibility', 'visible'); }
+      tip.textContent = fmtDate(addDays(new Date(2001, 0, 1), d)) + '\n' + c.lines.map(l => l.label + ': ' + (d < l.cum.length ? c.fmt(l.cum[d]) : '–')).join('\n');
+      tip.hidden = false; place(e.clientX, e.clientY); return;
+    }
+    hideX();
+    const t = tgt && tgt.closest('[data-tip]');
+    if (t) { tip.textContent = t.getAttribute('data-tip'); tip.hidden = false; place(e.clientX, e.clientY); } else tip.hidden = true;
+  });
+  document.addEventListener('mouseleave', () => { tip.hidden = true; hideX(); });
+  document.addEventListener('scroll', () => { tip.hidden = true; }, { passive: true });
+  document.addEventListener('click', e => {
+    const modal = $('#modal');
+    if (e.target === modal) { modal.close(); return; }
+    const el = e.target.closest('button, [data-act]'); if (!el) return;
+    const d = el.dataset;
+    if (d.year) {
+      state.year = d.year === 'all' ? 'all' : +d.year;
+      try { localStorage.setItem(LS_YEAR, JSON.stringify(state.year)); } catch (err) { /* private mode */ }
+      render();
+    } else if (d.mapkind) {
+      if (mapView.kinds.has(d.mapkind)) { if (mapView.kinds.size > 1) mapView.kinds.delete(d.mapkind); } else mapView.kinds.add(d.mapkind);
+      const sec = $('#map'); const tmp = document.createElement('div'); tmp.innerHTML = mapSection(); sec.replaceWith(tmp.firstChild);
+      initRouteMap();
+    } else if (d.place) { if (mapView.fit) mapView.fit(d.place); $('#route-map').scrollIntoView({ behavior: 'smooth', block: 'center' }); }
+    else if (d.act) openActivity(d.act);
+    else if (el.classList.contains('m-close')) modal.close();
+  });
+}
+
+bindEvents();
+render();
+})();
+</script>
+</body>
+</html>

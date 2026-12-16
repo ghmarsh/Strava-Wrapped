@@ -1,0 +1,9 @@
+# Strava keys and tokens: never commit
+strava-secrets.json
+config.js
+# Raw activity downloads (GPS routes, start points)
+data/activities.json
+data/athlete.json
+data/details.json
+fetch.log
+data/places.json
