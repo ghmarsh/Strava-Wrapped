@@ -4,7 +4,7 @@ A year-in-review page for my Strava activities: running first, then races, best 
 
 https://ghmarsh.github.io/Strava-Wrapped/
 
-The page is a single static `index.html` that reads `data/strava-data.js`. GitHub Pages serves it straight from the `main` branch, with no build step.
+The page is a single static `index.html` that reads `data/strava-data.js`. On every push to `main`, `.github/workflows/deploy.yml` publishes it, the data and the race photos to GitHub Pages. There is no build step and no secrets on GitHub: Strava is only contacted from your computer.
 
 ## Updating
 
