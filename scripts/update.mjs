@@ -19,6 +19,8 @@ if (process.argv.includes('--push')) {
   const changed = execFileSync('git', ['diff', '--cached', '--name-only'], { cwd: root, encoding: 'utf8' }).trim();
   if (!changed) { console.log('No changes to publish.'); process.exit(0); }
   run('git', ['commit', '-m', 'Update Strava data ' + new Date().toISOString().slice(0, 10)]);
+  // Pick up anything edited on GitHub (e.g. the README) first, so the push isn't rejected.
+  run('git', ['pull', '--rebase']);
   run('git', ['push']);
   console.log('Pushed. GitHub Pages will update in a minute or two.');
 }
