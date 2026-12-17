@@ -38,9 +38,12 @@ a { color: var(--run); }
 
 /* ---------- hero ---------- */
 .hero { position: relative; overflow: hidden; padding: 80px 0 48px; }
-.hero-map { position: absolute; inset: 0; opacity: .35; pointer-events: none; }
-.hero-map svg { width: 100%; height: 100%; }
-.hero::after { content: ""; position: absolute; inset: 0; background: radial-gradient(ellipse at center, rgba(11,11,11,.45) 0%, rgba(11,11,11,.95) 75%); pointer-events: none; }
+.hero-head { position: relative; }
+.hero-head h1, .hero-head .sub { position: relative; z-index: 1; }
+.hero-map { position: absolute; top: -64px; bottom: 4px; right: -24px; width: 56%; pointer-events: none;
+  -webkit-mask-image: radial-gradient(ellipse 50% 50% at 55% 50%, #000 45%, transparent 100%); mask-image: radial-gradient(ellipse 50% 50% at 55% 50%, #000 45%, transparent 100%); }
+.hero-map svg { width: 100%; height: 100%; display: block; }
+.hero-map polyline { fill: none; stroke: #fc5200; stroke-opacity: .28; stroke-width: 1.6px; vector-effect: non-scaling-stroke; stroke-linejoin: round; mix-blend-mode: screen; }
 .hero .wrap { position: relative; z-index: 1; }
 .hero h1 { font-size: clamp(40px, 7vw, 88px); line-height: 1; letter-spacing: -.04em; margin: 0 0 12px; font-weight: 850; }
 .grad { background: var(--accent); -webkit-background-clip: text; background-clip: text; color: transparent; }
@@ -109,6 +112,13 @@ svg.heat text.dow { font-size: 9.5px; }
 .callouts { display: grid; grid-template-columns: repeat(auto-fill, minmax(220px, 1fr)); gap: 12px; margin-bottom: 16px; }
 .callout { background: var(--surface); border: 1px solid var(--border); border-radius: var(--radius); padding: 14px 16px; min-width: 0; text-align: left; display: block; width: 100%; }
 button.callout { cursor: pointer; }
+.callout.tied { padding: 0; }
+.callout .c-main { display: block; width: 100%; text-align: left; background: none; border: 0; padding: 14px 16px 4px; cursor: pointer; font: inherit; color: inherit; border-radius: var(--radius) var(--radius) 0 0; }
+.callout .c-main:hover, .tie-row:hover { background: var(--surface-2); }
+.c-tie { background: none; border: 0; padding: 0 16px 12px; cursor: pointer; font: inherit; font-size: 12px; font-style: italic; color: var(--text-2); text-align: left;
+  text-decoration: underline dotted; text-underline-offset: 3px; }
+.tie-list { padding: 0 8px 10px; }
+.tie-row { display: block; width: 100%; text-align: left; background: none; border: 0; border-radius: 8px; padding: 5px 8px; cursor: pointer; font: inherit; font-size: 12px; color: var(--text); }
 button.callout:hover { background: var(--surface-2); }
 .callout .c-val { font-size: 22px; font-weight: 800; letter-spacing: -.02em; line-height: 1.15; }
 .callout .c-lbl { font-size: 11px; color: var(--text-2); text-transform: uppercase; letter-spacing: .06em; margin-bottom: 2px; }
@@ -165,6 +175,7 @@ footer { color: var(--text-2); font-size: 12px; padding: 48px 0 40px; }
   .callout { padding: 10px 12px; }
   .callout .c-val, .race .c-val { font-size: 16px; }
   .race { padding: 0; }
+  .hero-map { width: 100%; right: -14px; opacity: .4; }
   .race-body { padding: 8px 10px 10px; }
   .race-img.none { font-size: 30px; }
   .callout .c-lbl { font-size: 10px; letter-spacing: .04em; }
@@ -213,6 +224,12 @@ const sum = (a, f) => a.reduce((t, x) => t + (f(x) || 0), 0);
 const avg = (a, f) => { const v = a.map(f).filter(x => x != null && isFinite(x)); return v.length ? v.reduce((t, x) => t + x, 0) / v.length : null; };
 const maxBy = (a, f) => a.reduce((b, x) => (f(x) != null && (b == null || f(x) > f(b))) ? x : b, null);
 const minBy = (a, f) => maxBy(a, x => f(x) == null ? null : -f(x));
+// The top activity plus any ties: [shown, others]. Among ties the most recent is shown.
+const topTies = (a, f) => {
+  const b = maxBy(a, f); if (!b) return [null, []];
+  const t = a.filter(x => f(x) === f(b)).sort((p, q) => q.date - p.date);
+  return [t[0], t.slice(1)];
+};
 const MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
 const MONTHS_LONG = ['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December'];
 const DOW = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'];
@@ -375,9 +392,17 @@ function section(id, title, body, color) {
   return '<section class="sec" id="' + id + '"><div class="wrap"><div class="sec-head"><span class="sec-num">' + String(secNum).padStart(2, '0') + '</span><h2>' +
     (color ? '<i class="dot" style="background:' + color + '"></i>' : '') + esc(title) + '</h2></div>' + body + '</div></section>';
 }
-function callout(lbl, val, sub, act, cls) {
+// ties: other activities with the same value. They're listed under the card ("Tied with ..."), each opening its own details.
+function callout(lbl, val, sub, act, cls, ties) {
   const inner = '<div class="c-lbl">' + esc(lbl) + '</div><div class="c-val">' + val + '</div>' + (sub ? '<div class="c-sub">' + sub + '</div>' : '');
-  return act ? '<button class="callout ' + (cls || '') + '" data-act="' + esc(act.id) + '">' + inner + '</button>' : '<div class="callout ' + (cls || '') + '">' + inner + '</div>';
+  if (act && ties && ties.length) {
+    const tid = 'tie' + (++uid), row = t => '<button class="tie-row" data-act="' + esc(t.id) + '">' + esc(t.n) + ' · ' + when(t) + '</button>';
+    return '<div class="callout tied ' + (cls || '') + '"><button class="c-main" data-act="' + esc(act.id) + '">' + inner + '</button>' +
+      (ties.length === 1 ? '<button class="c-tie" data-act="' + esc(ties[0].id) + '">Tied with ' + esc(ties[0].n) + ' · ' + when(ties[0]) + '</button>' :
+        '<button class="c-tie" data-ties="' + tid + '" aria-expanded="false" aria-controls="' + tid + '">Tied with ' + ties.length + ' others <span aria-hidden="true">▾</span></button>' +
+        '<div class="tie-list" id="' + tid + '" hidden>' + ties.map(row).join('') + '</div>') + '</div>';
+  }
+  return act ?'<button class="callout ' + (cls || '') + '" data-act="' + esc(act.id) + '">' + inner + '</button>' : '<div class="callout ' + (cls || '') + '">' + inner + '</div>';
 }
 function tiles(list) {
   return '<div class="tiles">' + list.map(t => {
@@ -426,23 +451,33 @@ function heroSection() {
     [fmtN(sum(A, a => a.mt) / 3600), 'hours active'],
     [fmtN(days), 'active days', y !== 'all' ? fmtN(days / spanDays(y) * 100) + '% of days' : ''],
   ];
-  // Background: faint outlines of this period's routes in the home area.
+  // Top right, beside the title: this period's routes in the home area, zoomed to where they overlap most.
   const home = topGroup(R.filter(a => a.place && a.poly), a => a.place, () => 1);
-  const routes = home ? R.filter(a => a.place === home[0] && a.poly).slice(-150).map(a => decodePoly(a.poly)) : [];
+  const routes = home ? R.filter(a => a.place === home[0] && a.poly).slice(-300).map(a => decodePoly(a.poly)) : [];
   let bg = '';
   if (routes.length) {
     const pts = routes.flat(), la = pts.map(p => p[0]).sort((a, b) => a - b), ln = pts.map(p => p[1]).sort((a, b) => a - b);
     const q = (arr, f) => arr[Math.floor(f * (arr.length - 1))];
-    const y0 = q(la, .03), y1 = q(la, .97), x0 = q(ln, .03), x1 = q(ln, .97), k = Math.cos(y0 * Math.PI / 180);
-    const w = (x1 - x0) * k || 1, h = (y1 - y0) || 1;
-    bg = '<div class="hero-map" aria-hidden="true"><svg viewBox="0 0 ' + (w * 1000).toFixed(0) + ' ' + (h * 1000).toFixed(0) + '" preserveAspectRatio="xMidYMid slice">' +
-      routes.map(r => '<polyline points="' + r.map(p => (((p[1] - x0) * k) * 1000).toFixed(1) + ',' + ((y1 - p[0]) * 1000).toFixed(1)).join(' ') + '" fill="none" stroke="#fc5200" stroke-width="' + (Math.max(w, h) * 2.2).toFixed(2) + '" stroke-opacity=".5" vector-effect="non-scaling-stroke" style="stroke-width:1.5px"/>').join('') + '</svg></div>';
+    const k = Math.cos(q(la, .5) * Math.PI / 180);
+    // Densest ~400 m cell (counting its neighbors), and a window sized by the middle 60% of points.
+    const C = .004, grid = new Map();
+    for (const p of pts) { const key = Math.round(p[0] / C) + ',' + Math.round(p[1] * k / C); grid.set(key, (grid.get(key) || 0) + 1); }
+    let hot = null, hotN = -1;
+    for (const key of grid.keys()) {
+      const [i, j] = key.split(',').map(Number); let n = 0;
+      for (let di = -1; di <= 1; di++) for (let dj = -1; dj <= 1; dj++) n += grid.get((i + di) + ',' + (j + dj)) || 0;
+      if (n > hotN) { hotN = n; hot = [i * C, j * C]; }
+    }
+    const h = Math.max((q(la, .8) - q(la, .2)) * 1.1, .01), w = h * 2.2;
+    const cx = hot[1], cy = hot[0], x0 = cx - w / 2, y1 = cy + h / 2;
+    bg = '<div class="hero-map" aria-hidden="true"><svg viewBox="0 0 ' + (w * 1000).toFixed(1) + ' ' + (h * 1000).toFixed(1) + '" preserveAspectRatio="xMidYMid slice">' +
+      routes.map(r => '<polyline points="' + r.map(p => ((p[1] * k - x0) * 1000).toFixed(1) + ',' + ((y1 - p[0]) * 1000).toFixed(1)).join(' ') + '"/>').join('') + '</svg></div>';
   }
   const name = (D.athlete && D.athlete.firstname) || 'My';
   const sub = y === 'all' ? 'Every run, lift and ride since ' + fmtDateY(FIRST) + '.' :
     'Your year in running, lifting and everything else' + (isPartial(y) ? ', ' + (y === UPDATED.getFullYear() ? 'through ' + fmtDate(UPDATED) : 'from ' + fmtDate(FIRST)) : '') + '.';
-  return '<header class="hero">' + bg + '<div class="wrap"><h1>' + esc(name === 'My' ? name : name + '’s') + ' <span class="grad">' + yearStr(y) + '</span><br>Strava Wrapped</h1>' +
-    '<p class="sub">' + esc(sub) + '</p>' + tiles(t) + '</div></header>';
+  return '<header class="hero"><div class="wrap"><div class="hero-head">' + bg + '<h1>' + esc(name === 'My' ? name : name + '’s') + ' <span class="grad">' + yearStr(y) + '</span><br>Strava Wrapped</h1>' +
+    '<p class="sub">' + esc(sub) + '</p></div>' + tiles(t) + '</div></header>';
 }
 
 // ======================= running =======================
@@ -450,8 +485,10 @@ function runSection() {
   const y = state.year, R = inYear(ACTS, y).filter(a => a.kind === 'run');
   if (!R.length) return section('running', 'Running', '<p class="empty-note">No runs in ' + label(y) + '.</p>', KIND.run.color);
   const fast = minBy(R.filter(a => a.mi >= 3 && !a.man && !a.tr), a => a.pace);
-  const longest = maxBy(R, a => a.mi), hilly = maxBy(R, climb), kudos = maxBy(R, a => a.k), prs = maxBy(R, a => a.pr);
-  const early = minBy(R, a => nightMin(a.date)), late = maxBy(R, a => nightMin(a.date));
+  const longest = maxBy(R, a => a.mi), hilly = maxBy(R, climb);
+  const [kudos, kudosT] = topTies(R, a => a.k), [prs, prsT] = topTies(R, a => a.pr);
+  const startMin = a => Math.floor(nightMin(a.date));
+  const [early, earlyT] = topTies(R, a => -startMin(a)), [late, lateT] = topTies(R, startMin);
   const wk = topGroup(R, a => dayKey(weekStart(a.day)), a => a.mi), mo = topGroup(R, a => a.year * 12 + a.date.getMonth(), a => a.mi);
   const st = streaks(R.map(a => a.day)), dow = topGroup(R, a => dowIdx(a.day), () => 1);
   const hr = avg(R, a => a.hr), group = R.filter(a => a.grp).length;
@@ -463,10 +500,10 @@ function runSection() {
     mo && callout('Biggest month', fmt1(mo[1]) + ' mi', MONTHS_LONG[mo[0] % 12] + (y === 'all' ? ' ' + Math.floor(mo[0] / 12) : '')),
     st.best.len > 1 && callout('Longest running streak', plural(st.best.len, 'day'), (y === 'all' ? rangeY : range)(st.best.start, st.best.end)),
     dow && callout('Favorite day to run', DOW_LONG[dow[0]], plural(dow[1], 'run')),
-    early && callout('Earliest start', fmtTime(early.date), esc(early.n) + ' · ' + startWhen(early), early),
-    late && late !== early && callout('Latest start', fmtTime(late.date), esc(late.n) + ' · ' + startWhen(late), late),
-    kudos && kudos.k && callout('Most kudos', plural(kudos.k, 'kudo'), esc(kudos.n) + ' · ' + when(kudos), kudos),
-    prs && prs.pr && callout('Most PRs in one run', plural(prs.pr, 'PR'), esc(prs.n) + ' · ' + when(prs), prs),
+    early && callout('Earliest start', fmtTime(early.date), esc(early.n) + ' · ' + startWhen(early), early, '', earlyT),
+    late && late !== early && callout('Latest start', fmtTime(late.date), esc(late.n) + ' · ' + startWhen(late), late, '', lateT),
+    kudos && kudos.k && callout('Most kudos', plural(kudos.k, 'kudo'), esc(kudos.n) + ' · ' + when(kudos), kudos, '', kudosT),
+    prs && prs.pr && callout('Most PRs in one run', plural(prs.pr, 'PR'), esc(prs.n) + ' · ' + when(prs), prs, '', prsT),
     hr && callout('Average heart rate', fmtN(hr) + ' bpm', 'across ' + plural(R.filter(a => a.hr).length, 'run')),
     group && callout('Runs with others', fmtN(group), fmtN(group / R.length * 100) + '% of your runs'),
   ].filter(Boolean).join('');
@@ -841,6 +878,7 @@ function bindEvents() {
     } else if (d.place) { if (mapView.fit) mapView.fit(d.place); $('#route-map').scrollIntoView({ behavior: 'smooth', block: 'center' }); }
     else if (d.act) openActivity(d.act);
     else if (d.climb) openClimb();
+    else if (d.ties) { const open = el.getAttribute('aria-expanded') !== 'true'; el.setAttribute('aria-expanded', open); document.getElementById(d.ties).hidden = !open; }
     else if (el.classList.contains('m-close')) modal.close();
   });
 }

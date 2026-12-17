@@ -3,7 +3,7 @@
 //   data/athlete.json     - profile and shoes                                         (git-ignored)
 //   data/activities.json  - every activity (summary)                                  (git-ignored)
 //   data/details.json     - per-activity details (best efforts, splits, calories,     (git-ignored)
-//                           description), cached: only new activities are fetched. Runs first.
+//                           description), cached: new activities are fetched, plus a recheck of the 5 days before them.
 //   images/races/<id>.jpg - the highlight photo of each race, downloaded once         (committed)
 // Usage: node scripts/fetch-activities.mjs [--no-details]
 import { readFileSync, writeFileSync, mkdirSync, existsSync } from 'node:fs';
@@ -55,8 +55,17 @@ for (const a of activities.filter(a => a.workout_type === 1 && isRun(a) && a.tot
 if (!process.argv.includes('--no-details')) {
   const detailsFile = join(dataDir, 'details.json');
   const details = readJson(detailsFile, {});
-  const todo = activities.filter(a => !details[a.id]).sort((a, b) => isRun(b) - isRun(a));
-  console.log(todo.length + ' activities need details (' + todo.filter(isRun).length + ' runs)');
+  // New activities, plus a refresh of anything from the 5 days before them, in case a description (treadmill
+  // incline) or other detail was edited after the last update. Kudos and names come from the activity list
+  // above, which is downloaded in full every time, so those are always current.
+  const time = a => Date.parse(a.start_date);
+  const cached = activities.filter(a => details[a.id] && !details[a.id].missing);
+  const newest = Math.max(0, ...cached.map(time));
+  const fresh = activities.filter(a => !details[a.id] && time(a) > newest);
+  const from = (fresh.length ? Math.min(...fresh.map(time)) : Date.now()) - 5 * 864e5;
+  const recheck = cached.filter(a => time(a) >= from);
+  const todo = activities.filter(a => !details[a.id]).sort((a, b) => isRun(b) - isRun(a)).concat(recheck);
+  console.log(todo.length + ' activities need details (' + todo.filter(isRun).length + ' runs, ' + recheck.length + ' rechecked from the last 5 days)');
   let done = 0;
   for (const a of todo) {
     try {

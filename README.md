@@ -15,7 +15,7 @@ Pushing doesn't download anything; the update script does. Run it after uploadin
 
 `update.mjs` runs two scripts, which you can also run separately:
 
-- `scripts/fetch-activities.mjs` downloads every activity, the highlight photo of each race (to `images/races/`), and details (best efforts, mile splits, calories, description) for activities it hasn't seen before. Strava limits reads to 100 requests per 15 minutes and 1,000 per day, so the first full download takes a couple of days of runs. After that, an update needs only a few requests. Add `--no-details` to skip details.
+- `scripts/fetch-activities.mjs` downloads every activity, the highlight photo of each race (to `images/races/`), and details (best efforts, mile splits, calories, description) for activities it hasn't seen before, rechecking the 5 days before them in case you edited a description. Kudos are always current, since the activity list is downloaded in full each time. Strava limits reads to 100 requests per 15 minutes and 1,000 per day, so the first full download takes a couple of days of runs. After that, an update needs only a few requests. Add `--no-details` to skip details.
 - `scripts/build-data.mjs` writes `data/strava-data.js`. It names places with OpenStreetMap's Nominatim and caches the names in `data/places.json`. Treadmill incline written in a description, such as "2 miles at 10%, 1 mile at 5% incline", counts toward elevation gain.
 - `scripts/strava-api.mjs` is shared API code: it refreshes the access token and waits out the rate limit.
 
