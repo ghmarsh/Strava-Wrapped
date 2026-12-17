@@ -524,7 +524,7 @@ function bestSection() {
     return '<tr' + (yb ? ' data-act="' + esc(yb.a.id) + '"' : '') + '><td>' + esc(name.replace('-', ' ')) + '</td>' + (y !== 'all' ? '<td>' + cell(yb) + '</td><td class="muted">' + (yb ? fmtDate(yb.a.date) : '') + '</td>' : '') +
       '<td>' + cell(ab) + (y !== 'all' && yb && ab.a === yb.a ? ' <span class="up">PR</span>' : '') + '</td><td class="muted">' + fmtDateY(ab.a.date) + '</td></tr>';
   }).join('');
-  const missing = runs.length - withBest.length;
+  const missing = D.pendingRuns || 0;
   return section('best', 'Best efforts', '<div class="card table-wrap"><table class="data"><thead><tr><th>Distance</th>' + (y !== 'all' ? '<th>Best in ' + y + '</th><th></th>' : '') +
     '<th>All-time best</th><th></th></tr></thead><tbody>' + rows + '</tbody></table>' +
     '<p class="fig-note" style="margin:10px 0 0">Your fastest stretch of each distance within any run, as measured by Strava.' + (y !== 'all' ? ' Click a row to see the run.' : '') +
