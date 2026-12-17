@@ -2,6 +2,8 @@
 
 A year-in-review page for my Strava activities: running first, then races, best efforts, a route map, lifting, snow days and everything else. Pick a year or "All time" at the top.
 
+https://ghmarsh.github.io/Strava-Wrapped/
+
 The page is a single static `index.html` that reads `data/strava-data.js`. GitHub Pages serves it straight from the `main` branch, with no build step.
 
 ## Updating
