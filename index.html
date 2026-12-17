@@ -113,15 +113,15 @@ button.callout:hover { background: var(--surface-2); }
 .callout .c-val { font-size: 22px; font-weight: 800; letter-spacing: -.02em; line-height: 1.15; }
 .callout .c-lbl { font-size: 11px; color: var(--text-2); text-transform: uppercase; letter-spacing: .06em; margin-bottom: 2px; }
 .callout .c-sub { font-size: 13px; color: var(--text-2); margin-top: 2px; }
-.races { grid-template-columns: repeat(auto-fill, minmax(250px, 1fr)); }
+.races { grid-template-columns: repeat(auto-fill, minmax(210px, 1fr)); }
 .race { padding: 0; overflow: hidden; display: flex; flex-direction: column; }
-.race-img { width: 100%; aspect-ratio: 4 / 3; object-fit: cover; object-position: center 30%; display: block; border-bottom: 3px solid var(--run); background: var(--surface-2); }
+.race-img { width: 100%; aspect-ratio: 3 / 4; object-fit: cover; display: block; border-bottom: 3px solid var(--run); background: var(--surface-2); }
 .race-img.none { display: flex; align-items: center; justify-content: center; font-size: 44px; background: linear-gradient(135deg, #3a1606, #fc5200 140%); }
 .race-body { padding: 12px 16px 14px; }
 .race .c-val { font-size: 22px; }
 button.tile { text-align: left; cursor: pointer; width: 100%; font: inherit; color: inherit; }
 button.tile:hover { background: var(--surface-2); }
-.m-photo { width: 100%; max-height: 420px; object-fit: cover; border-radius: 12px; display: block; margin-bottom: 16px; }
+.m-photo { max-width: 100%; max-height: 70vh; width: auto; height: auto; border-radius: 12px; display: block; margin: 0 auto 16px; }
 
 /* ---------- map ---------- */
 .map { height: 520px; border-radius: var(--radius); overflow: hidden; border: 1px solid var(--border); background: #111; }
@@ -682,9 +682,12 @@ function allSection() {
     const K = A.filter(a => a.kind === k);
     return [hrs(sum(K, a => a.mt)), KIND[k].label, plural(K.length, k === 'snow' ? 'day' : k === 'run' ? 'run' : 'session')];
   })));
-  const types = [...new Set(A.map(a => a.t))].map(t => ({ t, list: A.filter(a => a.t === t) })).map(o => Object.assign(o, { s: sum(o.list, a => a.mt) })).sort((p, q) => q.s - p.s);
-  const split = figure('Time by type', hbars(types.map(o => sportName(o.t)), [{ label: 'Hours', colors: types.map(o => KIND[kindOf(o.t)].color), values: types.map(o => o.s / 3600) }],
-    { fmt: v => v < 10 ? fmt1(v) : fmtN(v), tipFmt: (v, i) => fmtHM(types[i].s) + ' · ' + plural(types[i].list.length, 'activity', 'activities') }));
+  // Hours per category; hovering a bar lists the sport types inside it (Other is hikes, walks, rides and so on).
+  const byKind = kinds.map(k => A.filter(a => a.kind === k));
+  const inside = K => [...new Set(K.map(a => a.t))].map(t => [t, sum(K.filter(a => a.t === t), a => a.mt)]).sort((p, q) => q[1] - p[1]);
+  const split = figure('Time by activity', hbars(kinds.map(k => KIND[k].label), [{ label: 'Hours', colors: kinds.map(k => KIND[k].color), values: byKind.map(K => sum(K, a => a.mt) / 3600) }],
+    { fmt: fmtN, tipFmt: (v, i) => fmtHM(sum(byKind[i], a => a.mt)) + ' · ' + plural(byKind[i].length, 'activity', 'activities') +
+      (inside(byKind[i]).length > 1 ? '\n' + inside(byKind[i]).map(([t, s]) => sportName(t) + ': ' + fmtHM(s)).join('\n') : '') }));
   const kud = sum(A, a => a.k), effort = sum(A, a => a.ss), cal = sum(A, a => a.cal);
   const devs = [...new Set(A.map(a => a.dev).filter(Boolean))].map(d => { const L_ = A.filter(a => a.dev === d); return { d, n: L_.length, first: L_[0].date, last: L_[L_.length - 1].date }; }).sort((a, b) => b.n - a.n);
   const days = new Set(A.map(a => dayKey(a.day))), gap = streaks(A.map(a => a.day));
