@@ -113,8 +113,15 @@ button.callout:hover { background: var(--surface-2); }
 .callout .c-val { font-size: 22px; font-weight: 800; letter-spacing: -.02em; line-height: 1.15; }
 .callout .c-lbl { font-size: 11px; color: var(--text-2); text-transform: uppercase; letter-spacing: .06em; margin-bottom: 2px; }
 .callout .c-sub { font-size: 13px; color: var(--text-2); margin-top: 2px; }
-.race { border-left: 4px solid var(--run); }
-.race .c-val { font-size: 26px; }
+.races { grid-template-columns: repeat(auto-fill, minmax(250px, 1fr)); }
+.race { padding: 0; overflow: hidden; display: flex; flex-direction: column; }
+.race-img { width: 100%; aspect-ratio: 4 / 3; object-fit: cover; object-position: center 30%; display: block; border-bottom: 3px solid var(--run); background: var(--surface-2); }
+.race-img.none { display: flex; align-items: center; justify-content: center; font-size: 44px; background: linear-gradient(135deg, #3a1606, #fc5200 140%); }
+.race-body { padding: 12px 16px 14px; }
+.race .c-val { font-size: 22px; }
+button.tile { text-align: left; cursor: pointer; width: 100%; font: inherit; color: inherit; }
+button.tile:hover { background: var(--surface-2); }
+.m-photo { width: 100%; max-height: 420px; object-fit: cover; border-radius: 12px; display: block; margin-bottom: 16px; }
 
 /* ---------- map ---------- */
 .map { height: 520px; border-radius: var(--radius); overflow: hidden; border: 1px solid var(--border); background: #111; }
@@ -123,9 +130,9 @@ button.callout:hover { background: var(--surface-2); }
 .leaflet-tooltip { background: #efefef; color: #191919; border: 0; border-radius: 8px; font-size: 12px; }
 
 /* ---------- modal ---------- */
-dialog#modal { background: var(--surface); color: var(--text); border: 1px solid var(--border); border-radius: 18px; padding: 0; width: min(860px, 94vw); max-height: 90vh; }
+dialog#modal { background: var(--surface); color: var(--text); border: 1px solid var(--border); border-radius: 18px; padding: 0; width: min(860px, 94vw); max-height: 90vh; overflow: hidden; }
 dialog#modal::backdrop { background: rgba(0,0,0,.7); }
-.m-body { padding: 24px; overflow: auto; max-height: 90vh; }
+.m-body { padding: 24px; overflow: auto; max-height: calc(90vh - 2px); }
 .m-close { position: sticky; top: 0; float: right; background: var(--surface-3); border: 0; border-radius: 50%; width: 32px; height: 32px; cursor: pointer; font-size: 18px; z-index: 2; }
 .m-title { font-size: 30px; font-weight: 850; letter-spacing: -.03em; margin: 0 0 4px; line-height: 1.1; padding-right: 40px; }
 .m-meta { color: var(--text-2); font-size: 14px; margin-bottom: 14px; }
@@ -157,6 +164,9 @@ footer { color: var(--text-2); font-size: 12px; padding: 48px 0 40px; }
   .callouts { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; }
   .callout { padding: 10px 12px; }
   .callout .c-val, .race .c-val { font-size: 16px; }
+  .race { padding: 0; }
+  .race-body { padding: 8px 10px 10px; }
+  .race-img.none { font-size: 30px; }
   .callout .c-lbl { font-size: 10px; letter-spacing: .04em; }
   .callout .c-sub { font-size: 12px; }
   .map { height: 380px; }
@@ -230,6 +240,14 @@ const ACTS = (D.activities || []).map(a => {
     pace: mi > 0.1 ? a.mt / mi : null, place: a.pl ? (D.places || {})[a.pl] : null });
 }).sort((x, y) => x.date - y.date);
 const BY_ID = new Map(ACTS.map(a => [a.id, a]));
+// Elevation gain in meters, including treadmill incline written in the description (build-data.mjs parses it).
+// Snow days don't count: the lifts did that climbing.
+const climb = a => a.kind === 'snow' ? 0 : (a.el || 0) + (a.inc || 0);
+const CLIMB_GROUPS = [['Outdoor runs', a => a.kind === 'run' ? a.el || 0 : 0, 'var(--run)'], ['Treadmill incline', a => a.kind === 'snow' ? 0 : a.inc || 0, '#ffa36b'],
+  ['Hikes', a => a.t === 'Hike' ? a.el || 0 : 0, 'var(--other)'], ['Walks & other', a => a.kind !== 'run' && a.kind !== 'snow' && a.t !== 'Hike' ? a.el || 0 : 0, 'var(--s1)']];
+// Start times run from 3 AM to 3 AM, so a 12:51 AM run counts as the night before.
+const nightMin = d => (d.getHours() * 60 + d.getMinutes() + 1440 - 180) % 1440;
+const startWhen = a => a.date.getHours() < 3 ? 'night of ' + (state.year === 'all' ? fmtDateY : fmtDate)(addDays(a.day, -1)) : (state.year === 'all' ? fmtDateY : fmtDate)(a.date);
 const YEARS = [...new Set(ACTS.map(a => a.year))].sort();
 const FIRST = ACTS.length ? ACTS[0].day : new Date();
 // Newest year in Strava orange, older years in contrasting colors.
@@ -362,14 +380,10 @@ function callout(lbl, val, sub, act, cls) {
   return act ? '<button class="callout ' + (cls || '') + '" data-act="' + esc(act.id) + '">' + inner + '</button>' : '<div class="callout ' + (cls || '') + '">' + inner + '</div>';
 }
 function tiles(list) {
-  return '<div class="tiles">' + list.map(t => '<div class="tile"><div class="v">' + t[0] + '</div><div class="l">' + esc(t[1]) + '</div>' + (t[2] ? '<div class="dl">' + t[2] + '</div>' : '') + '</div>').join('') + '</div>';
-}
-// "+12% vs 2025" for a year that has a previous year (scaled to the same number of days when the year is partial).
-function delta(cur, prevVal) {
-  if (state.year === 'all' || prevVal == null || !cur && !prevVal || !YEARS.includes(state.year - 1)) return '';
-  if (!prevVal) return '<span class="up">new vs ' + (state.year - 1) + '</span>';
-  const p = (cur - prevVal) / prevVal * 100;
-  return '<span class="' + (p >= 0 ? 'up' : 'down') + '">' + (p >= 0 ? '▲ +' : '▼ −') + fmtN(Math.abs(p)) + '%</span> vs ' + (state.year - 1);
+  return '<div class="tiles">' + list.map(t => {
+    const inner = '<div class="v">' + t[0] + '</div><div class="l">' + esc(t[1]) + '</div>' + (t[2] ? '<div class="dl">' + t[2] + '</div>' : '');
+    return t[3] ? '<button class="tile" ' + t[3] + '>' + inner + '</button>' : '<div class="tile">' + inner + '</div>';
+  }).join('') + '</div>';
 }
 function streaks(days) {
   const list = [...new Set(days.map(dayKey))].sort().map(parseDay);
@@ -397,24 +411,19 @@ const yearStr = y => y === 'all' ? (YEARS[0] + '–' + YEARS[YEARS.length - 1]) 
 
 // ======================= hero =======================
 function heroSection() {
-  const y = state.year, A = inYear(ACTS, y), P = y === 'all' ? [] : inYear(ACTS, y - 1);
-  const R = A.filter(a => a.kind === 'run'), PR = P.filter(a => a.kind === 'run');
-  // Compare against the same stretch of last year when this year isn't over yet.
-  const cut = y !== 'all' && y === UPDATED.getFullYear() ? new Date(y - 1, UPDATED.getMonth(), UPDATED.getDate(), 23, 59) : null;
-  const PRc = cut ? PR.filter(a => a.date <= cut) : PR, Pc = cut ? P.filter(a => a.date <= cut) : P;
-  const days = new Set(A.map(a => dayKey(a.day))).size, pdays = new Set(Pc.map(a => dayKey(a.day))).size;
-  const has = P.length > 0;
+  const y = state.year, A = inYear(ACTS, y), R = A.filter(a => a.kind === 'run');
+  const days = new Set(A.map(a => dayKey(a.day))).size;
   const runMi = sum(R, a => a.mi), longest = maxBy(R, a => a.mi);
   const t = [
-    [fmtN(runMi), 'miles run', has && delta(runMi, sum(PRc, a => a.mi))],
-    [fmtN(R.length), 'runs', has && delta(R.length, PRc.length)],
-    [fmtN(sum(R, a => a.mt) / 3600), 'hours running', has && delta(sum(R, a => a.mt), sum(PRc, a => a.mt))],
-    [fmtN(sum(R, a => a.el) * FT), 'feet climbed on runs', has && delta(sum(R, a => a.el), sum(PRc, a => a.el))],
-    [fmtPace(sum(R, a => a.mt) / runMi) + '<small>/mi</small>', 'average pace', ''],
-    [longest ? fmt1(longest.mi) + '<small>mi</small>' : '–', 'longest run', ''],
-    [fmtN(A.filter(a => a.kind === 'lift').length), 'lifting sessions', has && delta(A.filter(a => a.kind === 'lift').length, Pc.filter(a => a.kind === 'lift').length)],
-    [fmtN(A.length), 'activities', has && delta(A.length, Pc.length)],
-    [fmtN(sum(A, a => a.mt) / 3600), 'hours active', has && delta(sum(A, a => a.mt), sum(Pc, a => a.mt))],
+    [fmtN(runMi), 'miles run'],
+    [fmtN(R.length), 'runs'],
+    [fmtN(sum(R, a => a.mt) / 3600), 'hours running'],
+    [fmtN(sum(A, climb) * FT), 'feet climbed', 'Click for the breakdown', 'data-climb="1"'],
+    [fmtPace(sum(R, a => a.mt) / runMi) + '<small>/mi</small>', 'average pace'],
+    [longest ? fmt1(longest.mi) + '<small>mi</small>' : '–', 'longest run'],
+    [fmtN(A.filter(a => a.kind === 'lift').length), 'lifting sessions'],
+    [fmtN(A.length), 'activities'],
+    [fmtN(sum(A, a => a.mt) / 3600), 'hours active'],
     [fmtN(days), 'active days', y !== 'all' ? fmtN(days / spanDays(y) * 100) + '% of days' : ''],
   ];
   // Background: faint outlines of this period's routes in the home area.
@@ -431,8 +440,7 @@ function heroSection() {
   }
   const name = (D.athlete && D.athlete.firstname) || 'My';
   const sub = y === 'all' ? 'Every run, lift and ride since ' + fmtDateY(FIRST) + '.' :
-    'Your year in running, lifting and everything else' + (isPartial(y) ? ', ' + (y === UPDATED.getFullYear() ? 'through ' + fmtDate(UPDATED) : 'from ' + fmtDate(FIRST)) : '') + '.' +
-    (cut && has ? ' Changes compare with the same dates in ' + (y - 1) + '.' : '');
+    'Your year in running, lifting and everything else' + (isPartial(y) ? ', ' + (y === UPDATED.getFullYear() ? 'through ' + fmtDate(UPDATED) : 'from ' + fmtDate(FIRST)) : '') + '.';
   return '<header class="hero">' + bg + '<div class="wrap"><h1>' + esc(name === 'My' ? name : name + '’s') + ' <span class="grad">' + yearStr(y) + '</span><br>Strava Wrapped</h1>' +
     '<p class="sub">' + esc(sub) + '</p>' + tiles(t) + '</div></header>';
 }
@@ -442,20 +450,21 @@ function runSection() {
   const y = state.year, R = inYear(ACTS, y).filter(a => a.kind === 'run');
   if (!R.length) return section('running', 'Running', '<p class="empty-note">No runs in ' + label(y) + '.</p>', KIND.run.color);
   const fast = minBy(R.filter(a => a.mi >= 3 && !a.man && !a.tr), a => a.pace);
-  const longest = maxBy(R, a => a.mi), hilly = maxBy(R, a => a.el), kudos = maxBy(R, a => a.k), prs = maxBy(R, a => a.pr);
-  const early = minBy(R, a => a.date.getHours() * 60 + a.date.getMinutes());
+  const longest = maxBy(R, a => a.mi), hilly = maxBy(R, climb), kudos = maxBy(R, a => a.k), prs = maxBy(R, a => a.pr);
+  const early = minBy(R, a => nightMin(a.date)), late = maxBy(R, a => nightMin(a.date));
   const wk = topGroup(R, a => dayKey(weekStart(a.day)), a => a.mi), mo = topGroup(R, a => a.year * 12 + a.date.getMonth(), a => a.mi);
   const st = streaks(R.map(a => a.day)), dow = topGroup(R, a => dowIdx(a.day), () => 1);
   const hr = avg(R, a => a.hr), group = R.filter(a => a.grp).length;
   const cards = [
     longest && callout('Longest run', fmt1(longest.mi) + ' mi', esc(longest.n) + ' · ' + when(longest), longest),
     fast && callout('Fastest run (3+ mi)', fmtPace(fast.pace) + ' /mi', fmt1(fast.mi) + ' mi · ' + esc(fast.n) + ' · ' + when(fast), fast),
-    hilly && hilly.el && callout('Hilliest run', fmtN(hilly.el * FT) + ' ft', esc(hilly.n) + ' · ' + when(hilly), hilly),
+    hilly && climb(hilly) && callout('Hilliest run', fmtN(climb(hilly) * FT) + ' ft', esc(hilly.n) + (hilly.inc ? ' (treadmill incline)' : '') + ' · ' + when(hilly), hilly),
     wk && callout('Biggest week', fmt1(wk[1]) + ' mi', 'Week of ' + (y === 'all' ? fmtDateY : fmtDate)(parseDay(wk[0]))),
     mo && callout('Biggest month', fmt1(mo[1]) + ' mi', MONTHS_LONG[mo[0] % 12] + (y === 'all' ? ' ' + Math.floor(mo[0] / 12) : '')),
     st.best.len > 1 && callout('Longest running streak', plural(st.best.len, 'day'), (y === 'all' ? rangeY : range)(st.best.start, st.best.end)),
     dow && callout('Favorite day to run', DOW_LONG[dow[0]], plural(dow[1], 'run')),
-    early && callout('Earliest start', fmtTime(early.date), esc(early.n) + ' · ' + when(early), early),
+    early && callout('Earliest start', fmtTime(early.date), esc(early.n) + ' · ' + startWhen(early), early),
+    late && late !== early && callout('Latest start', fmtTime(late.date), esc(late.n) + ' · ' + startWhen(late), late),
     kudos && kudos.k && callout('Most kudos', plural(kudos.k, 'kudo'), esc(kudos.n) + ' · ' + when(kudos), kudos),
     prs && prs.pr && callout('Most PRs in one run', plural(prs.pr, 'PR'), esc(prs.n) + ' · ' + when(prs), prs),
     hr && callout('Average heart rate', fmtN(hr) + ' bpm', 'across ' + plural(R.filter(a => a.hr).length, 'run')),
@@ -485,7 +494,7 @@ function runSection() {
     charts += figure('Miles per year', columns(YEARS.map(String), [{ label: 'Miles', color: 'var(--run)', values: YEARS.map(yy => sum(all.filter(a => a.year === yy), a => a.mi)) }],
       { tipFmt: (v, i) => fmtN(v) + ' mi · ' + plural(all.filter(a => a.year === YEARS[i]).length, 'run') }));
   }
-  const B = [[0, 3, 'Under 3 mi'], [3, 5, '3–5 mi'], [5, 8, '5–8 mi'], [8, 13.1, '8 mi – half'], [13.1, 20, 'Half – 20 mi'], [20, 99, '20 mi+']];
+  const B = [[0, 3, 'Under 3 mi'], [3, 5, '3–5 mi'], [5, 8, '5–8 mi'], [8, 13.1, '8–13.1 mi'], [13.1, 20, '13.1–20 mi'], [20, 99, '20+ mi']];
   charts += figure('Run distances', hbars(B.map(b => b[2]), [{ label: 'Runs', color: 'var(--run)', values: B.map(b => R.filter(a => a.mi >= b[0] - 0.05 && a.mi < b[1] - 0.05).length) }],
     { tipFmt: v => plural(v, 'run') }));
   charts += figure('Time of day', columns(HOURS, [{ label: 'Runs', color: 'var(--run)', values: HOURS.map((_, h) => R.filter(a => a.date.getHours() === h).length) }],
@@ -494,7 +503,7 @@ function runSection() {
     { tipCat: i => DOW_LONG[i], tipFmt: (v, i) => plural(v, 'run') + ' · ' + fmtN(sum(R.filter(a => dowIdx(a.day) === i), a => a.mi)) + ' mi', h: 200 }));
   const lvl = list => { const m = sum(list, a => a.mi); return !m ? 0 : m < 3 ? 1 : m < 6 ? 2 : m < 10 ? 3 : 4; };
   const cal = calendars(y === 'all' ? YEARS : [y], R, lvl, list => list.length ? list.map(a => fmt1(a.mi) + ' mi · ' + a.n).join('\n') : 'Rest day', ['Rest', '10+ mi']);
-  const rows = R.slice().reverse().map(a => actRow(a, [[when(a), 'l'], [esc(a.n) + (a.race ? ' 🏅' : ''), 'name'], [fmt1(a.mi)], [fmtDur(a.mt)], [fmtPace(a.pace)], [fmtN((a.el || 0) * FT)], [a.hr ? fmtN(a.hr) : '–']])).join('');
+  const rows = R.slice().reverse().map(a => actRow(a, [[when(a), 'l'], [esc(a.n) + (a.race ? ' 🏅' : ''), 'name'], [fmt1(a.mi)], [fmtDur(a.mt)], [fmtPace(a.pace)], [fmtN(climb(a) * FT)], [a.hr ? fmtN(a.hr) : '–']])).join('');
   const table = '<details class="card" style="margin-top:16px"><summary style="cursor:pointer;font-weight:700">All ' + plural(R.length, 'run') + '</summary><div class="table-wrap" style="margin-top:10px"><table class="data"><thead><tr><th>Date</th><th class="l">Name</th><th>Miles</th><th>Time</th><th>Pace</th><th>Elev ft</th><th>HR</th></tr></thead><tbody>' + rows + '</tbody></table></div></details>';
   return section('running', 'Running', '<h3>Highlights</h3><div class="callouts">' + cards + '</div><div class="grid2">' + charts + '</div><h3>Every run</h3>' + cal + table, KIND.run.color);
 }
@@ -503,8 +512,12 @@ function runSection() {
 function raceSection() {
   const y = state.year, races = ACTS.filter(a => a.race), R = inYear(races, y);
   if (!races.length) return '';
-  const card = a => callout(fmtDateY(a.date), esc(a.n), fmt1(a.mi) + ' mi · <b style="color:var(--text)">' + fmtDur(a.et) + '</b> · ' + fmtPace(a.et / a.mi) + ' /mi' + (a.place ? '<br>' + esc(a.place) : ''), a, 'race');
-  const body = (R.length ? '<div class="callouts">' + R.slice().reverse().map(card).join('') + '</div>' : '<p class="empty-note">No races in ' + y + '.</p>') +
+  // Each race shows its highlight photo from Strava (downloaded to images/races by fetch-activities.mjs).
+  const card = a => '<button class="callout race" data-act="' + esc(a.id) + '">' +
+    (a.img ? '<img class="race-img" src="' + esc(a.img) + '" alt="' + esc('Photo from ' + a.n) + '">' : '<div class="race-img none" aria-hidden="true">🏅</div>') +
+    '<div class="race-body"><div class="c-lbl">' + fmtDateY(a.date) + '</div><div class="c-val">' + esc(a.n) + '</div><div class="c-sub">' + fmt1(a.mi) + ' mi · <b style="color:var(--text)">' + fmtDur(a.et) + '</b> · ' +
+    fmtPace(a.et / a.mi) + ' /mi' + (a.place ? '<br>' + esc(a.place) : '') + '</div></div></button>';
+  const body = (R.length ? '<div class="callouts races">' + R.slice().reverse().map(card).join('') + '</div>' : '<p class="empty-note">No races in ' + y + '.</p>') +
     (y !== 'all' && races.length > R.length ? '<details class="card" style="margin-top:8px"><summary style="cursor:pointer;font-weight:700">All ' + plural(races.length, 'race') + '</summary><div class="table-wrap" style="margin-top:10px"><table class="data"><thead><tr><th>Date</th><th class="l">Race</th><th>Miles</th><th>Time</th><th>Pace</th></tr></thead><tbody>' +
       races.slice().reverse().map(a => actRow(a, [[fmtDateY(a.date), 'l'], [esc(a.n), 'name'], [fmt1(a.mi)], [fmtDur(a.et)], [fmtPace(a.et / a.mi)]])).join('') + '</tbody></table></div></details>' : '');
   return section('races', 'Races', '<p class="fig-note" style="margin:0 0 12px">Activities marked as races on Strava. Times are elapsed time.</p>' + body, KIND.run.color);
@@ -652,7 +665,7 @@ function otherSection() {
   const types = [...new Set(O.map(a => a.t))].sort((a, b) => O.filter(x => x.t === b).length - O.filter(x => x.t === a).length);
   const chart = figure('By type', hbars(types.map(sportName), [{ label: 'Sessions', color: 'var(--other)', values: types.map(t => O.filter(a => a.t === t).length) }],
     { tipFmt: (v, i) => plural(v, 'session') + ' · ' + fmtHM(sum(O.filter(a => a.t === types[i]), a => a.mt)) }));
-  const rows = O.slice().reverse().map(a => actRow(a, [[when(a), 'l'], [esc(sportName(a.t)), 'l'], [esc(a.n), 'name'], [a.mi > 0.05 ? fmt1(a.mi) : '–'], [fmtHM(a.mt)], [a.el ? fmtN(a.el * FT) : '–']])).join('');
+  const rows = O.slice().reverse().map(a => actRow(a, [[when(a), 'l'], [esc(sportName(a.t)), 'l'], [esc(a.n), 'name'], [a.mi > 0.05 ? fmt1(a.mi) : '–'], [fmtHM(a.mt)], [climb(a) ? fmtN(climb(a) * FT) : '–']])).join('');
   return section('other', 'Everything else', '<div class="grid2">' + chart + '<div class="card table-wrap"><table class="data"><thead><tr><th>Date</th><th class="l">Type</th><th class="l">Name</th><th>Miles</th><th>Time</th><th>Elev ft</th></tr></thead><tbody>' + rows + '</tbody></table></div></div>', KIND.other.color);
 }
 
@@ -663,14 +676,20 @@ function allSection() {
   const kinds = ['run', 'lift', 'snow', 'other'].filter(k => A.some(a => a.kind === k));
   const hours = figure('Hours per month', columns(MONTHS, kinds.map(k => ({ label: KIND[k].label, color: KIND[k].color, values: MONTHS.map((_, m) => sum(A.filter(a => a.kind === k && a.date.getMonth() === m), a => a.mt) / 3600) })),
     { fmt: fmtN, tipCat: i => MONTHS_LONG[i], tipFmt: v => fmt1(v) + ' hrs' }), y === 'all' ? 'All years combined.' : '');
-  const split = figure('Time by activity', hbars(kinds.map(k => KIND[k].label), [{ label: 'Hours', colors: kinds.map(k => KIND[k].color), values: kinds.map(k => sum(A.filter(a => a.kind === k), a => a.mt) / 3600) }],
-    { fmt: fmtN, tipFmt: (v, i) => fmt1(v) + ' hrs · ' + plural(A.filter(a => a.kind === kinds[i]).length, 'activity', 'activities') }));
-  const kud = sum(A, a => a.k), most = maxBy(A, a => a.k), effort = sum(A, a => a.ss), cal = sum(A, a => a.cal);
+  // Total time per category, plus a finer split by Strava sport type.
+  const hrs = s => fmtN(s / 3600) + ' hrs';
+  const timeTiles = tiles([[hrs(sum(A, a => a.mt)), 'Total', plural(A.length, 'activity', 'activities')]].concat(kinds.map(k => {
+    const K = A.filter(a => a.kind === k);
+    return [hrs(sum(K, a => a.mt)), KIND[k].label, plural(K.length, k === 'snow' ? 'day' : k === 'run' ? 'run' : 'session')];
+  })));
+  const types = [...new Set(A.map(a => a.t))].map(t => ({ t, list: A.filter(a => a.t === t) })).map(o => Object.assign(o, { s: sum(o.list, a => a.mt) })).sort((p, q) => q.s - p.s);
+  const split = figure('Time by type', hbars(types.map(o => sportName(o.t)), [{ label: 'Hours', colors: types.map(o => KIND[kindOf(o.t)].color), values: types.map(o => o.s / 3600) }],
+    { fmt: v => v < 10 ? fmt1(v) : fmtN(v), tipFmt: (v, i) => fmtHM(types[i].s) + ' · ' + plural(types[i].list.length, 'activity', 'activities') }));
+  const kud = sum(A, a => a.k), effort = sum(A, a => a.ss), cal = sum(A, a => a.cal);
   const devs = [...new Set(A.map(a => a.dev).filter(Boolean))].map(d => { const L_ = A.filter(a => a.dev === d); return { d, n: L_.length, first: L_[0].date, last: L_[L_.length - 1].date }; }).sort((a, b) => b.n - a.n);
   const days = new Set(A.map(a => dayKey(a.day))), gap = streaks(A.map(a => a.day));
   const cards = [
     callout('Kudos received', fmtN(kud), fmt1(kud / A.length) + ' per activity'),
-    most && most.k && callout('Most kudos', plural(most.k, 'kudo'), esc(most.n) + ' · ' + when(most), most),
     effort && callout('Relative effort', fmtN(effort), 'Strava’s heart-rate effort score, summed'),
     cal && callout('Calories', fmtN(cal), 'from activities with calorie data'),
     gap.best.len > 1 && callout('Longest active streak', plural(gap.best.len, 'day'), (y === 'all' ? rangeY : range)(gap.best.start, gap.best.end)),
@@ -679,7 +698,7 @@ function allSection() {
   ].filter(Boolean).join('');
   const lvl = list => !list.length ? 0 : Math.min(4, 1 + Math.floor(sum(list, a => a.mt) / 2700));
   const cal2 = calendars(y === 'all' ? YEARS : [y], A, lvl, list => list.length ? list.map(a => sportName(a.t) + ' · ' + a.n + ' · ' + fmtHM(a.mt)).join('\n') : 'Rest day', ['Rest', '2+ hrs']);
-  return section('everything', 'All activities', '<div class="callouts">' + cards + '</div><div class="grid2">' + hours + split + '</div><h3>Active days <span class="muted" style="font-weight:400;font-size:14px">' + fmtN(days.size) + ' of ' + fmtN(spanDays(y)) + '</span></h3>' + cal2);
+  return section('everything', 'All activities', '<h3 style="margin-top:0">Total time</h3>' + timeTiles + '<h3>Highlights</h3><div class="callouts">' + cards + '</div><div class="grid2">' + hours + split + '</div><h3>Active days <span class="muted" style="font-weight:400;font-size:14px">' + fmtN(days.size) + ' of ' + fmtN(spanDays(y)) + '</span></h3>' + cal2);
 }
 
 // ======================= activity details =======================
@@ -693,7 +712,7 @@ function openActivity(id) {
   if (a.kind === 'run' && a.pace) add('Pace', fmtPace(a.pace) + ' /mi');
   else if (a.mi > 0.5) add('Avg speed', fmt1(a.mi / (a.mt / 3600)) + ' mph');
   if (a.vx && a.kind !== 'run' && a.kind !== 'lift') add('Top speed', fmt1(a.vx * MPH) + ' mph');
-  if (a.el) add('Elevation gain', fmtN(a.el * FT) + ' ft');
+  if (climb(a)) add('Elevation gain', fmtN(climb(a) * FT) + ' ft');
   if (a.hr) add('Avg heart rate', fmtN(a.hr) + ' bpm');
   if (a.hrx) add('Max heart rate', fmtN(a.hrx) + ' bpm');
   if (a.cad && a.kind === 'run') add('Cadence', fmtN(a.cad) + ' spm');
@@ -703,7 +722,10 @@ function openActivity(id) {
   if (a.pr) add('PRs', fmtN(a.pr));
   let html = '<div class="m-body"><button class="m-close" aria-label="Close">×</button><h2 class="m-title">' + esc(a.n) + (a.race ? ' 🏅' : '') + '</h2>' +
     '<div class="m-meta">' + esc(sportName(a.t)) + ' · ' + a.date.toLocaleDateString('en-US', { weekday: 'long', month: 'long', day: 'numeric', year: 'numeric' }) + ' at ' + fmtTime(a.date) +
-    (a.place ? ' · ' + esc(a.place) : '') + '</div><div class="m-stats">' + st.join('') + '</div>' + (a.poly ? '<div id="m-map" class="map"></div>' : '');
+    (a.place ? ' · ' + esc(a.place) : '') + '</div>' + (a.img ? '<img class="m-photo" src="' + esc(a.img) + '" alt="' + esc('Photo from ' + a.n) + '">' : '') +
+    '<div class="m-stats">' + st.join('') + '</div>' +
+    (a.incs ? '<p class="fig-note" style="margin:-6px 0 14px">Elevation includes ' + fmtN(a.inc * FT) + ' ft of treadmill incline from the description: ' +
+      a.incs.map(s => fmt1(s[0]) + ' mi at ' + s[1] + '%').join(', ') + '.</p>' : '') + (a.poly ? '<div id="m-map" class="map"></div>' : '');
   if (a.sp && a.sp.length > 1) {
     const paces = a.sp.map(s => s[0] > 50 ? s[1] / (s[0] / MI) : null), lo = Math.min(...paces.filter(Boolean)), hi = Math.max(...paces.filter(Boolean));
     html += '<h3 style="margin:8px 0">Splits</h3><div class="table-wrap"><table class="data"><thead><tr><th>Mile</th><th>Pace</th><th></th><th>Elev ft</th><th>HR</th></tr></thead><tbody>' +
@@ -715,14 +737,47 @@ function openActivity(id) {
       a.best.slice().sort((p, q) => BEST_ORDER.indexOf(p[0]) - BEST_ORDER.indexOf(q[0])).map(b => '<tr><td>' + esc(b[0].replace('-', ' ')) + '</td><td>' + fmtDur(b[1]) + '</td><td>' + (b[2] === 1 ? '<span class="up">PR</span>' : b[2] ? b[2] === 2 ? '2nd best' : '3rd best' : '') + '</td></tr>').join('') + '</tbody></table></div>';
   }
   html += '<p style="margin:16px 0 0"><a href="https://www.strava.com/activities/' + esc(a.id) + '" target="_blank" rel="noopener">View on Strava</a></p></div>';
-  const m = $('#modal'); m.innerHTML = html; m.showModal(); m.querySelector('.m-body').scrollTop = 0;
+  showModal(html);
   if (a.poly && window.L) {
     const mm = L.map('m-map', { scrollWheelZoom: false });
     baseTiles().addTo(mm);
     const line = L.polyline(decodePoly(a.poly), { color: '#fc5200', weight: 3 }).addTo(mm);
     mm.fitBounds(line.getBounds(), { padding: [16, 16] });
-    m.addEventListener('close', () => mm.remove(), { once: true });
+    modalCleanup = () => mm.remove();
   }
+}
+// The dialog sits in the browser's top layer, so the tooltip moves inside it while it's open.
+let modalCleanup = null;
+function showModal(html) {
+  const m = $('#modal'), tip = $('#tooltip');
+  if (modalCleanup) { modalCleanup(); modalCleanup = null; }
+  document.body.appendChild(tip); tip.hidden = true;
+  m.innerHTML = html; m.appendChild(tip);
+  if (!m.open) m.showModal();
+  m.querySelector('.m-body').scrollTop = 0;
+}
+function modalClosed() {
+  if (modalCleanup) { modalCleanup(); modalCleanup = null; }
+  const tip = $('#tooltip'); tip.hidden = true; document.body.appendChild(tip);
+}
+
+// Where the climbing came from: outdoor runs, treadmill incline, hikes, and walks and everything else.
+function openClimb() {
+  const y = state.year, A = inYear(ACTS, y), total = sum(A, climb);
+  const vals = CLIMB_GROUPS.map(g => sum(A, g[1]) * FT);
+  const top = A.filter(climb).sort((p, q) => climb(q) - climb(p)).slice(0, 8);
+  const inc = A.filter(a => a.inc && a.kind !== 'snow').sort((p, q) => q.date - p.date);
+  const pct = v => total ? fmtN(v / (total * FT) * 100) + '%' : '';
+  let html = '<div class="m-body"><button class="m-close" aria-label="Close">×</button><h2 class="m-title">' + fmtN(total * FT) + ' feet climbed</h2>' +
+    '<div class="m-meta">' + esc(label(y)) + ' · about ' + fmt1(total / 8848.86) + '× the height of Mount Everest. Snow days are left out, since the lifts did that climbing.</div>' +
+    hbars(CLIMB_GROUPS.map(g => g[0]), [{ label: 'Feet', colors: CLIMB_GROUPS.map(g => g[2]), values: vals }],
+      { fmt: v => fmtN(v) + ' ft', tipFmt: v => fmtN(v) + ' ft · ' + pct(v) }) +
+    '<h3 style="margin:20px 0 8px">Biggest climbs</h3><div class="table-wrap"><table class="data"><thead><tr><th class="l">Date</th><th class="l">Name</th><th class="l">Type</th><th>Feet</th></tr></thead><tbody>' +
+    top.map(a => actRow(a, [[when(a), 'l'], [esc(a.n), 'name'], [esc(sportName(a.t)) + (a.inc ? ' (incline)' : ''), 'l'], [fmtN(climb(a) * FT)]])).join('') + '</tbody></table></div>';
+  if (inc.length) html += '<h3 style="margin:20px 0 8px">Treadmill incline</h3><p class="fig-note">The watch can’t measure treadmill incline, so it’s worked out from the description, e.g. “2 miles at 10%”.</p>' +
+    '<div class="table-wrap"><table class="data"><thead><tr><th class="l">Date</th><th class="l">Name</th><th class="l">Incline</th><th>Feet</th></tr></thead><tbody>' +
+    inc.map(a => actRow(a, [[when(a), 'l'], [esc(a.n), 'name'], [a.incs.map(s => fmt1(s[0]) + ' mi at ' + s[1] + '%').join(', '), 'l'], [fmtN(a.inc * FT)]])).join('') + '</tbody></table></div>';
+  showModal(html + '</div>');
 }
 
 // ======================= page =======================
@@ -736,11 +791,12 @@ function render() {
   secNum = 0; uid = 0; Object.keys(lineCharts).forEach(k => delete lineCharts[k]);
   if (!ACTS.length) { $('#app').innerHTML = '<div class="wrap"><h1>Strava Wrapped</h1><p class="empty-note">No activity data yet. Run <code>node scripts/update.mjs</code>.</p></div>'; return; }
   $('#app').innerHTML = topbar() + heroSection() + runSection() + raceSection() + bestSection() + mapSection() + liftSection() + snowSection() + otherSection() + allSection() +
-    '<footer><div class="wrap">Powered by Strava. Built from ' + esc((D.athlete && D.athlete.firstname) || 'my') + '’s public Strava activities; private and followers-only activities are left out.</div></footer>';
+    '<footer><div class="wrap">Powered by Strava. Built from ' + esc((D.athlete && D.athlete.firstname) || 'my') + '’s Strava activities.</div></footer>';
   initRouteMap();
 }
 
 function bindEvents() {
+  $('#modal').addEventListener('close', modalClosed);
   const tip = $('#tooltip');
   const place = (x, y) => {
     const r = tip.getBoundingClientRect(); let L0 = x + 14, T = y + 14;
@@ -781,6 +837,7 @@ function bindEvents() {
       initRouteMap();
     } else if (d.place) { if (mapView.fit) mapView.fit(d.place); $('#route-map').scrollIntoView({ behavior: 'smooth', block: 'center' }); }
     else if (d.act) openActivity(d.act);
+    else if (d.climb) openClimb();
     else if (el.classList.contains('m-close')) modal.close();
   });
 }

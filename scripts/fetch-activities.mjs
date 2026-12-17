@@ -1,57 +1,18 @@
 // Copyright 2026 Grant.
-// Downloads Strava data into data/ (all git-ignored; scripts/build-data.mjs publishes a trimmed copy):
-//   data/athlete.json     - profile and shoes
-//   data/activities.json  - every activity (summary)
-//   data/details.json     - per-activity details (best efforts, splits, calories), cached: only new
-//                           activities are fetched. Runs first. Waits out Strava's 15-minute rate limit.
-// Refreshes the access token in strava-secrets.json when it has expired.
+// Downloads Strava data (scripts/build-data.mjs publishes a trimmed copy):
+//   data/athlete.json     - profile and shoes                                         (git-ignored)
+//   data/activities.json  - every activity (summary)                                  (git-ignored)
+//   data/details.json     - per-activity details (best efforts, splits, calories,     (git-ignored)
+//                           description), cached: only new activities are fetched. Runs first.
+//   images/races/<id>.jpg - the highlight photo of each race, downloaded once         (committed)
 // Usage: node scripts/fetch-activities.mjs [--no-details]
 import { readFileSync, writeFileSync, mkdirSync, existsSync } from 'node:fs';
-import { join, dirname } from 'node:path';
-import { fileURLToPath } from 'node:url';
+import { join } from 'node:path';
+import { api, root } from './strava-api.mjs';
 
-const root = join(dirname(fileURLToPath(import.meta.url)), '..');
-const dataDir = join(root, 'data');
-const secretsFile = join(root, 'strava-secrets.json');
-const secrets = JSON.parse(readFileSync(secretsFile, 'utf8'));
+const dataDir = join(root, 'data'), photoDir = join(root, 'images', 'races');
 const readJson = (f, dflt) => existsSync(f) ? JSON.parse(readFileSync(f, 'utf8')) : dflt;
-const sleep = ms => new Promise(r => setTimeout(r, ms));
 mkdirSync(dataDir, { recursive: true });
-
-async function accessToken() {
-  if (secrets.accessToken && secrets.expiresAt > Date.now() / 1000 + 120) return secrets.accessToken;
-  const res = await fetch('https://www.strava.com/oauth/token', {
-    method: 'POST',
-    body: new URLSearchParams({ client_id: secrets.clientId, client_secret: secrets.clientSecret, refresh_token: secrets.refreshToken, grant_type: 'refresh_token' }),
-  });
-  const body = await res.json();
-  if (!res.ok) throw new Error('Token refresh failed (' + res.status + '): ' + JSON.stringify(body.errors || body.message));
-  Object.assign(secrets, { accessToken: body.access_token, refreshToken: body.refresh_token, expiresAt: body.expires_at });
-  writeFileSync(secretsFile, JSON.stringify(secrets, null, 2) + '\n');
-  return body.access_token;
-}
-
-// Waits until the next 15-minute window (Strava's windows start on the quarter hour).
-async function waitForWindow(why) {
-  const ms = 15 * 60 * 1000, wait = ms - (Date.now() % ms) + 5000;
-  console.log(why + '; waiting ' + Math.round(wait / 60000) + ' min for the next rate-limit window');
-  await sleep(wait);
-}
-
-async function api(path) {
-  for (;;) {
-    const res = await fetch('https://www.strava.com/api/v3' + path, { headers: { Authorization: 'Bearer ' + await accessToken() } });
-    if (res.status === 429) { await waitForWindow('Rate limited'); continue; }
-    const body = await res.json();
-    if (!res.ok) { const e = new Error(path + ' failed (' + res.status + '): ' + JSON.stringify(body.errors || body.message)); e.status = res.status; throw e; }
-    // Usage headers look like "120,800" (15-minute, daily). Pause before hitting the 15-minute cap.
-    const limit = (res.headers.get('x-readratelimit-limit') || res.headers.get('x-ratelimit-limit') || '').split(',').map(Number);
-    const usage = (res.headers.get('x-readratelimit-usage') || res.headers.get('x-ratelimit-usage') || '').split(',').map(Number);
-    if (limit[1] && usage[1] >= limit[1] - 5) throw new Error('Daily rate limit nearly used (' + usage[1] + '/' + limit[1] + '); run again tomorrow');
-    if (limit[0] && usage[0] >= limit[0] - 3) await waitForWindow('Used ' + usage[0] + '/' + limit[0] + ' requests this window');
-    return body;
-  }
-}
 
 // Profile and shoes.
 const athlete = await api('/athlete');
@@ -72,10 +33,28 @@ writeFileSync(join(dataDir, 'athlete.json'), JSON.stringify({ athlete, gear }, n
 writeFileSync(join(dataDir, 'activities.json'), JSON.stringify(activities, null, 1));
 console.log(activities.length + ' activities; ' + Object.keys(gear).length + ' gear');
 
+const isRun = a => /Run$/.test(a.sport_type || a.type);
+
+// Race highlight photos (the photo marked as the activity's highlight on Strava).
+mkdirSync(photoDir, { recursive: true });
+for (const a of activities.filter(a => a.workout_type === 1 && isRun(a) && a.total_photo_count > 0)) {
+  const file = join(photoDir, (a.id_str || a.id) + '.jpg');
+  if (existsSync(file)) continue;
+  try {
+    const photos = await api('/activities/' + a.id + '/photos?size=1000&photo_sources=true');
+    const p = photos.find(x => x.default_photo) || photos[0];
+    const url = p && p.urls && Object.values(p.urls)[0];
+    if (!url) continue;
+    const res = await fetch(url);
+    if (!res.ok) throw new Error('download failed (' + res.status + ')');
+    writeFileSync(file, Buffer.from(await res.arrayBuffer()));
+    console.log('Saved race photo: ' + a.name);
+  } catch (e) { console.log('Race photo for ' + a.name + ': ' + e.message); }
+}
+
 if (!process.argv.includes('--no-details')) {
   const detailsFile = join(dataDir, 'details.json');
   const details = readJson(detailsFile, {});
-  const isRun = a => /Run$/.test(a.sport_type || a.type);
   const todo = activities.filter(a => !details[a.id]).sort((a, b) => isRun(b) - isRun(a));
   console.log(todo.length + ' activities need details (' + todo.filter(isRun).length + ' runs)');
   let done = 0;
